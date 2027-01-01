@@ -17,6 +17,12 @@ interface AuthContextValue {
   setGuestBypass: (bypass: boolean) => void;
   sendMagicLink: (email: string) => Promise<AuthActionResult>;
   verifyEmailOtp: (email: string, token: string) => Promise<AuthActionResult>;
+  signInWithPassword: (email: string, password: string) => Promise<AuthActionResult>;
+  signUpWithPassword: (
+    email: string,
+    password: string
+  ) => Promise<AuthActionResult & { needsEmailConfirm?: boolean }>;
+  updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
 }
 
@@ -118,6 +124,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
+  const signInWithPassword = useCallback(
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      if (!supabase) return { error: 'Supabase is not configured yet.' };
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { error: 'Please enter a valid email address.' };
+      }
+      if (!password || password.length < 6) {
+        return { error: 'Password must be at least 6 characters.' };
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (error) return { error: error.message };
+      return {};
+    },
+    []
+  );
+
+  const signUpWithPassword = useCallback(
+    async (
+      email: string,
+      password: string
+    ): Promise<AuthActionResult & { needsEmailConfirm?: boolean }> => {
+      if (!supabase) return { error: 'Supabase is not configured yet.' };
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { error: 'Please enter a valid email address.' };
+      }
+      if (!password || password.length < 6) {
+        return { error: 'Password must be at least 6 characters.' };
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      if (error) return { error: error.message };
+      return { needsEmailConfirm: Boolean(!data.session && data.user) };
+    },
+    []
+  );
+
+  const updatePassword = useCallback(async (newPassword: string): Promise<AuthActionResult> => {
+    if (!supabase) return { error: 'Supabase is not configured yet.' };
+    if (!newPassword || newPassword.length < 6) {
+      return { error: 'Password must be at least 6 characters.' };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) return { error: error.message };
+    return {};
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -135,6 +197,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setGuestBypass,
         sendMagicLink,
         verifyEmailOtp,
+        signInWithPassword,
+        signUpWithPassword,
+        updatePassword,
         signOut,
       }}
     >

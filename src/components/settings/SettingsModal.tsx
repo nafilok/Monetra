@@ -8,7 +8,10 @@ import {
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
+  KeyRound,
   Loader2,
   LogOut,
   Mail,
@@ -38,7 +41,7 @@ const ENV_SNIPPET = `VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY`;
 
 export const SettingsModal: React.FC = () => {
-  const { isConfigured, user, setGuestBypass, signOut } = useAuth();
+  const { isConfigured, user, setGuestBypass, updatePassword, signOut } = useAuth();
   const { canInstall, isInstalled, isIOS, promptInstall } = usePwaInstall();
   const {
     state,
@@ -67,6 +70,39 @@ export const SettingsModal: React.FC = () => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [copiedEnv, setCopiedEnv] = useState(false);
   const [confirmUploadLocal, setConfirmUploadLocal] = useState(false);
+  const [showPwdForm, setShowPwdForm] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+
+  const handleSaveBackupPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError('');
+    if (newPassword.length < 6) {
+      setPwdError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError('Passwords do not match.');
+      return;
+    }
+    setPwdSaving(true);
+    const res = await updatePassword(newPassword);
+    setPwdSaving(false);
+    if (res.error) {
+      setPwdError(res.error);
+      return;
+    }
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPwdForm(false);
+    showToast(
+      'Backup password saved! You can now sign in with Email + Password on any device.',
+      'success'
+    );
+  };
 
   const handleCopyEnv = async () => {
     try {
@@ -122,6 +158,8 @@ export const SettingsModal: React.FC = () => {
         setCsvPreview(null);
         setConfirmReset(false);
         setConfirmUploadLocal(false);
+        setShowPwdForm(false);
+        setPwdError('');
         setSettingsOpen(false);
       }}
       title="Settings & Data"
@@ -198,7 +236,7 @@ export const SettingsModal: React.FC = () => {
                 className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-income px-4 py-2 text-xs font-bold text-white hover:opacity-90"
               >
                 <Mail className="h-3.5 w-3.5" />
-                Sign In with Magic Link
+                Sign In (Magic Link / Password)
               </button>
             </div>
           ) : (
@@ -258,6 +296,18 @@ export const SettingsModal: React.FC = () => {
                   Sync Now
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPwdForm((v) => !v);
+                    setPwdError('');
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-semibold text-ink hover:bg-hover"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-ochre" />
+                  Set Backup Password
+                </button>
+
                 {hasLocalGuestData && !confirmUploadLocal && (
                   <button
                     type="button"
@@ -293,6 +343,88 @@ export const SettingsModal: React.FC = () => {
                     Replace &amp; Upload
                   </button>
                 </div>
+              )}
+
+              {showPwdForm && (
+                <form
+                  onSubmit={handleSaveBackupPassword}
+                  className="rounded-xl border border-line bg-card p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-ink">
+                      Set / Update Backup Password
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowPwdForm(false)}
+                      className="text-[11px] font-semibold text-ink-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary">
+                    No email sent — lets you log in instantly on your phone even during email rate limits.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="relative">
+                      <input
+                        type={showNewPwd ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          if (pwdError) setPwdError('');
+                        }}
+                        placeholder="New password (min 6)"
+                        className="w-full rounded-lg border border-line bg-subtle px-3 pr-9 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:border-espresso focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPwd((v) => !v)}
+                        aria-label={showNewPwd ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
+                      >
+                        {showNewPwd ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <input
+                      type={showNewPwd ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (pwdError) setPwdError('');
+                      }}
+                      placeholder="Confirm password"
+                      className="w-full rounded-lg border border-line bg-subtle px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:border-espresso focus:outline-none"
+                    />
+                  </div>
+                  {pwdError && (
+                    <p className="text-[11px] font-medium text-expense">{pwdError}</p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={pwdSaving}
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-espresso px-4 py-1.5 text-xs font-bold text-on-espresso hover:opacity-90 disabled:opacity-50"
+                  >
+                    {pwdSaving ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      'Save Password'
+                    )}
+                  </button>
+                </form>
               )}
             </div>
           )}
