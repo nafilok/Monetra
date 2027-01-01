@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const GUEST_BYPASS_KEY = 'monetra_guest_bypass_v1';
 
@@ -13,6 +13,8 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
+  authUrlError: string | null;
+  clearAuthUrlError: () => void;
   guestBypass: boolean;
   setGuestBypass: (bypass: boolean) => void;
   sendMagicLink: (email: string) => Promise<AuthActionResult>;
@@ -31,6 +33,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [authUrlError, setAuthUrlError] = useState<string | null>(null);
+  const clearAuthUrlError = useCallback(() => setAuthUrlError(null), []);
   const [guestBypass, setGuestBypassState] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(GUEST_BYPASS_KEY) === 'true';
@@ -50,6 +54,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    // Capture Supabase auth redirect error params (e.g. expired magic link) and clean URL
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashStr = window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.hash;
+      const hashParams = new URLSearchParams(hashStr);
+
+      const errDesc = hashParams.get('error_description') || searchParams.get('error_description');
+      const errCode = hashParams.get('error') || searchParams.get('error');
+      if (errDesc || errCode) {
+        const message = (errDesc ?? errCode ?? '').replace(/\+/g, ' ').trim();
+        if (message) setAuthUrlError(message);
+        searchParams.delete('error');
+        searchParams.delete('error_code');
+        searchParams.delete('error_description');
+        const nextQs = searchParams.toString();
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}`
+        );
+      }
+    } catch {
+      // ignore URL parsing issues
+    }
+
     if (!supabase) {
       setLoading(false);
       return;
@@ -73,11 +104,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession ?? null);
       if (nextSession?.user) {
         setGuestBypass(false);
+        setAuthUrlError(null);
+      }
+      if (event === 'SIGNED_IN') {
+        try {
+          const hasAuthHash = window.location.hash.includes('access_token=');
+          const hasAuthCode = window.location.search.includes('code=');
+          if (hasAuthHash || hasAuthCode) {
+            const sp = new URLSearchParams(window.location.search);
+            sp.delete('code');
+            const nextQs = sp.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}`
+            );
+          }
+        } catch {
+          // ignore
+        }
       }
       setLoading(false);
     });
@@ -97,7 +147,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { error } = await supabase.auth.signInWithOtp({
       email: cleanEmail,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: getAuthRedirectUrl(),
         shouldCreateUser: true,
       },
     });
@@ -161,7 +211,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: cleanEmail,
         password,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: getAuthRedirectUrl(),
         },
       });
       if (error) return { error: error.message };
@@ -193,6 +243,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         user: session?.user ?? null,
         loading,
+        authUrlError,
+        clearAuthUrlError,
         guestBypass,
         setGuestBypass,
         sendMagicLink,

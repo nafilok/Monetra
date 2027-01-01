@@ -15,6 +15,8 @@ import { useAuth } from '../../context/AuthContext';
 
 export const AuthScreen: React.FC = () => {
   const {
+    authUrlError,
+    clearAuthUrlError,
     sendMagicLink,
     verifyEmailOtp,
     signInWithPassword,
@@ -115,8 +117,11 @@ export const AuthScreen: React.FC = () => {
   const switchMethod = (next: 'magic' | 'password') => {
     setMethod(next);
     setError('');
+    clearAuthUrlError();
     setSignUpConfirmEmail(null);
   };
+
+  const displayError = error || authUrlError || '';
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col items-center justify-center px-4 py-8">
@@ -184,6 +189,7 @@ export const AuthScreen: React.FC = () => {
                       onChange={(e) => {
                         setEmail(e.target.value);
                         if (error) setError('');
+                        if (authUrlError) clearAuthUrlError();
                       }}
                       placeholder="you@example.com"
                       className="w-full rounded-xl border border-line bg-subtle pl-10 pr-4 py-3 text-sm text-ink placeholder:text-ink-muted/70 focus:border-espresso focus:outline-none focus:ring-2 focus:ring-espresso/15"
@@ -191,10 +197,10 @@ export const AuthScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {error && (
+                {displayError && (
                   <div className="rounded-xl border border-expense/30 bg-expense-soft px-3.5 py-2.5 text-xs font-medium text-expense space-y-1.5">
-                    <p>{error}</p>
-                    {error.toLowerCase().includes('rate limit') && (
+                    <p>{displayError}</p>
+                    {displayError.toLowerCase().includes('rate limit') && (
                       <button
                         type="button"
                         onClick={() => switchMethod('password')}

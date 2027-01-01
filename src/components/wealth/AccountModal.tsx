@@ -1,6 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import type { WealthAccount, WealthGroup } from '../../types/finance';
+import {
+  getAccountCardStyle,
+  getWealthAccountColor,
+  normalizeInstitutionKey,
+} from '../../utils/institutionColors';
 import { CurrencyInput } from '../common/CurrencyInput';
 import { Modal } from '../common/Modal';
 
@@ -23,12 +28,28 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onClose,
   editingAccount = null,
 }) => {
-  const { addWealthAccount, updateWealthAccount } = useFinance();
+  const { state, theme, addWealthAccount, updateWealthAccount } = useFinance();
   const [name, setName] = useState('');
   const [group, setGroup] = useState<WealthGroup>('cash');
   const [institution, setInstitution] = useState('');
   const [balance, setBalance] = useState(0);
   const [error, setError] = useState('');
+
+  const existingInstitutions = useMemo(() => {
+    const seen = new Map<string, { label: string; group: WealthGroup }>();
+    for (const acc of state.wealthAccounts) {
+      const key = normalizeInstitutionKey(acc.institution);
+      if (key && !seen.has(key)) {
+        seen.set(key, { label: acc.institution!.trim(), group: acc.group });
+      }
+    }
+    return Array.from(seen.values());
+  }, [state.wealthAccounts]);
+
+  const previewPalette = useMemo(() => {
+    const instTheme = getWealthAccountColor(institution, group);
+    return getAccountCardStyle(instTheme, theme);
+  }, [institution, group, theme]);
 
   useEffect(() => {
     if (!open) return;
@@ -117,18 +138,64 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           </div>
         </div>
 
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-secondary">
-            Institution / Platform (Optional)
-          </span>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label
+              htmlFor="account-institution"
+              className="text-xs font-semibold text-ink-secondary"
+            >
+              Institution / Platform (Optional)
+            </label>
+            <span
+              style={previewPalette.badgeStyle}
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold"
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: previewPalette.dotColor }}
+              />
+              {institution.trim() ? institution.trim() : 'Group Color'}
+            </span>
+          </div>
           <input
+            id="account-institution"
             type="text"
             value={institution}
             onChange={(e) => setInstitution(e.target.value)}
             placeholder="e.g. BCA, Bibit, Stockbit, Pegadaian"
             className="w-full rounded-lg border border-line bg-subtle px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-espresso focus:outline-none"
           />
-        </label>
+          {existingInstitutions.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-semibold text-ink-muted mr-0.5">Reuse:</span>
+              {existingInstitutions.map((item) => {
+                const isSelected =
+                  normalizeInstitutionKey(institution) === normalizeInstitutionKey(item.label);
+                const chipStyle = getAccountCardStyle(
+                  getWealthAccountColor(item.label, item.group),
+                  theme
+                );
+                return (
+                  <button
+                    key={normalizeInstitutionKey(item.label)}
+                    type="button"
+                    onClick={() => setInstitution(item.label)}
+                    style={chipStyle.badgeStyle}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold transition-all ${
+                      isSelected ? 'ring-2 ring-espresso/40 scale-[1.03]' : 'opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: chipStyle.dotColor }}
+                    />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {!editingAccount && (
           <div>

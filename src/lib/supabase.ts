@@ -15,6 +15,35 @@ export const isSupabaseConfigured: boolean =
   /^https?:\/\//i.test(rawUrl) &&
   isRealValue(rawAnonKey, 'YOUR_');
 
+function normalizeRedirectBase(url: string): string {
+  const trimmed = url.trim().replace(/\/+$/, '');
+  return `${trimmed}/`;
+}
+
+export function getAuthRedirectUrl(
+  originOverride?: string,
+  envSiteUrlOverride?: string
+): string {
+  const rawSiteUrl = (
+    envSiteUrlOverride !== undefined
+      ? envSiteUrlOverride
+      : (import.meta.env.VITE_SITE_URL ?? '')
+  ).trim();
+
+  if (isRealValue(rawSiteUrl, 'https://YOUR_') && /^https?:\/\//i.test(rawSiteUrl)) {
+    return normalizeRedirectBase(rawSiteUrl);
+  }
+
+  const origin =
+    originOverride !== undefined
+      ? originOverride
+      : typeof window !== 'undefined'
+      ? window.location.origin
+      : '';
+
+  return origin ? normalizeRedirectBase(origin) : '/';
+}
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {

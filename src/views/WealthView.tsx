@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   CreditCard,
   History,
+  Info,
   Landmark,
   Pencil,
   Plus,
@@ -35,6 +36,7 @@ import {
   formatPercent,
   formatTimestamp,
 } from '../utils/format';
+import { getAccountCardStyle, getWealthAccountColor } from '../utils/institutionColors';
 import { EmptyState } from '../components/common/EmptyState';
 import { AccountModal } from '../components/wealth/AccountModal';
 import { RealizeSurplusModal } from '../components/wealth/RealizeSurplusModal';
@@ -83,6 +85,7 @@ export const WealthView: React.FC = () => {
   const [editingAccount, setEditingAccount] = useState<WealthAccount | null>(null);
   const [updatingAccount, setUpdatingAccount] = useState<WealthAccount | null>(null);
   const [realizeOpen, setRealizeOpen] = useState(false);
+  const [showSplitTooltip, setShowSplitTooltip] = useState(false);
 
   const wealthSummary = useMemo(
     () => getNetWorthSummary(state.wealthAccounts, state.wealthSnapshots),
@@ -121,11 +124,13 @@ export const WealthView: React.FC = () => {
   return (
     <div className="space-y-5 lg:space-y-6">
       {/* 1. Net Worth Hero Banner */}
-      <section className="wealth-banner-gradient relative overflow-hidden rounded-2xl p-5 sm:p-6 lg:p-7 text-white shadow-lg">
+      <section className="wealth-banner-gradient relative rounded-2xl p-5 sm:p-6 lg:p-7 text-white shadow-lg">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-indigo-400/20 blur-3xl"
-        />
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+        >
+          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-indigo-400/20 blur-3xl" />
+        </div>
 
         <div className="relative z-10 flex flex-col gap-5">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -168,11 +173,112 @@ export const WealthView: React.FC = () => {
                 {formatIDR(wealthSummary.totalAssets)}
               </p>
             </div>
-            <div className="rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-[11px] font-semibold text-indigo-100/80">Liquid vs Investment</p>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Liquid vs Investment breakdown"
+              aria-expanded={showSplitTooltip}
+              onClick={() => setShowSplitTooltip((v) => !v)}
+              onBlur={() => setShowSplitTooltip(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setShowSplitTooltip((v) => !v);
+                } else if (e.key === 'Escape') {
+                  setShowSplitTooltip(false);
+                }
+              }}
+              className="group relative cursor-help rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm transition-colors hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white/40"
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[11px] font-semibold text-indigo-100/80">
+                  Liquid vs Investment
+                </p>
+                <Info className="h-3.5 w-3.5 text-indigo-100/70 transition-colors group-hover:text-white" />
+              </div>
               <p className="font-mono text-sm sm:text-base font-bold text-white tabular-nums">
                 {formatPercent(wealthSummary.liquidPct, 0)} / {formatPercent(wealthSummary.investmentPct, 0)}
               </p>
+
+              {/* Hover / Focus / Tap Breakdown Popover */}
+              <div
+                className={`pointer-events-none absolute bottom-full left-1/2 z-30 mb-2.5 w-64 sm:w-72 max-w-[calc(100vw-3rem)] -translate-x-1/2 rounded-xl border border-line bg-card p-3.5 text-ink shadow-xl transition-all duration-150 ${
+                  showSplitTooltip
+                    ? 'visible translate-y-0 opacity-100'
+                    : 'invisible translate-y-1 opacity-0 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100'
+                }`}
+              >
+                <div className="mb-2.5 flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-income transition-all"
+                    style={{ width: `${Math.max(0, Math.min(100, wealthSummary.liquidPct))}%` }}
+                  />
+                  <div
+                    className="h-full bg-wealth transition-all"
+                    style={{ width: `${Math.max(0, Math.min(100, wealthSummary.investmentPct))}%` }}
+                  />
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-ink-secondary">
+                        <span className="h-2 w-2 rounded-full bg-income" />
+                        Liquid ({formatPercent(wealthSummary.liquidPct, 1)})
+                      </span>
+                      <span className="font-mono font-bold text-ink tabular-nums">
+                        {formatIDR(wealthSummary.totalLiquid)}
+                      </span>
+                    </div>
+                    {(wealthSummary.totalCash > 0 ||
+                      wealthSummary.totalEwallet > 0 ||
+                      wealthSummary.totalEmergency > 0) && (
+                      <div className="mt-1 space-y-0.5 pl-3.5 text-[11px] text-ink-muted">
+                        {wealthSummary.totalCash > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span>Cash / Bank</span>
+                            <span className="font-mono tabular-nums">
+                              {formatIDR(wealthSummary.totalCash)}
+                            </span>
+                          </div>
+                        )}
+                        {wealthSummary.totalEwallet > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span>E-Wallets</span>
+                            <span className="font-mono tabular-nums">
+                              {formatIDR(wealthSummary.totalEwallet)}
+                            </span>
+                          </div>
+                        )}
+                        {wealthSummary.totalEmergency > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span>Emergency Fund</span>
+                            <span className="font-mono tabular-nums">
+                              {formatIDR(wealthSummary.totalEmergency)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-ink-secondary">
+                      <span className="h-2 w-2 rounded-full bg-wealth" />
+                      Investment ({formatPercent(wealthSummary.investmentPct, 1)})
+                    </span>
+                    <span className="font-mono font-bold text-ink tabular-nums">
+                      {formatIDR(wealthSummary.totalInvestment)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Arrow caret */}
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1/2 top-full -translate-x-1/2 -translate-y-1/2 h-2.5 w-2.5 rotate-45 border-b border-r border-line bg-card"
+                />
+              </div>
             </div>
             <div className="rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm">
               <p className="text-[11px] font-semibold text-rose-200/90">Total Liabilities</p>
@@ -358,61 +464,83 @@ export const WealthView: React.FC = () => {
                 </header>
 
                 <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {items.map((acc) => (
-                    <div
-                      key={acc.id}
-                      className="rounded-xl border border-line bg-subtle/60 p-3.5 flex flex-col justify-between gap-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-ink truncate">{acc.name}</p>
-                          <p className="text-[11px] text-ink-muted truncate">
-                            {acc.institution ? `${acc.institution} · ` : ''}
-                            Updated {formatTimestamp(acc.updatedAt)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingAccount(acc);
-                              setAccountModalOpen(true);
-                            }}
-                            aria-label={`Edit ${acc.name}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-hover hover:text-ink"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteWealthAccount(acc.id)}
-                            aria-label={`Delete ${acc.name}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-expense-soft hover:text-expense"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
+                  {items.map((acc) => {
+                    const instTheme = getWealthAccountColor(acc.institution, acc.group);
+                    const { cardStyle, badgeStyle, dotColor } = getAccountCardStyle(
+                      instTheme,
+                      theme
+                    );
 
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`font-mono text-lg font-bold tabular-nums ${
-                            acc.group === 'liability' ? 'text-expense' : 'text-ink'
-                          }`}
-                        >
-                          {formatIDR(acc.balance)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setUpdatingAccount(acc)}
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:bg-hover"
-                        >
-                          <RefreshCw className="h-3 w-3 text-wealth" />
-                          Update Balance
-                        </button>
+                    return (
+                      <div
+                        key={acc.id}
+                        style={cardStyle}
+                        className="rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-shadow hover:shadow-sm"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-sm font-bold text-ink truncate">{acc.name}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {acc.institution && (
+                                <span
+                                  style={badgeStyle}
+                                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold leading-none"
+                                >
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: dotColor }}
+                                  />
+                                  <span className="truncate max-w-[140px]">{acc.institution}</span>
+                                </span>
+                              )}
+                              <span className="text-[11px] text-ink-muted truncate">
+                                Updated {formatTimestamp(acc.updatedAt)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAccount(acc);
+                                setAccountModalOpen(true);
+                              }}
+                              aria-label={`Edit ${acc.name}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-card/80 hover:text-ink"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteWealthAccount(acc.id)}
+                              aria-label={`Delete ${acc.name}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-expense-soft hover:text-expense"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`font-mono text-lg font-bold tabular-nums ${
+                              acc.group === 'liability' ? 'text-expense' : 'text-ink'
+                            }`}
+                          >
+                            {formatIDR(acc.balance)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setUpdatingAccount(acc)}
+                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line bg-card/90 px-2.5 py-1 text-xs font-semibold text-ink hover:bg-card"
+                          >
+                            <RefreshCw className="h-3 w-3 text-wealth" />
+                            Update Balance
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             );
