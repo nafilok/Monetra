@@ -1,0 +1,47 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+        headline: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+        body: ['"Instrument Sans"', 'system-ui', 'sans-serif'],
+        mono: ['"Space Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      colors: {
+        canvas: 'var(--bg-canvas)',
+        card: 'var(--bg-card)',
+        subtle: 'var(--bg-subtle)',
+        muted: 'var(--bg-muted)',
+        hover: 'var(--bg-hover)',
+        line: 'var(--border-subtle)',
+        'line-strong': 'var(--border-strong)',
+        ink: 'var(--text-primary)',
+        'ink-secondary': 'var(--text-secondary)',
+        'ink-muted': 'var(--text-muted)',
+        espresso: 'var(--accent-primary)',
+        'on-espresso': 'var(--on-accent-primary)',
+        ochre: 'var(--accent-ochre)',
+        'ochre-soft': 'var(--accent-ochre-soft)',
+        teal: 'var(--accent-teal)',
+        income: 'var(--semantic-income)',
+        'income-soft': 'var(--semantic-income-soft)',
+        expense: 'var(--semantic-expense)',
+        'expense-soft': 'var(--semantic-expense-soft)',
+        warning: 'var(--semantic-warning)',
+        'warning-soft': 'var(--semantic-warning-soft)',
+        wealth: 'var(--semantic-wealth)',
+        'wealth-soft': 'var(--semantic-wealth-soft)',
+      },
+      boxShadow: {
+        hero: '0 18px 40px -16px rgba(13, 74, 52, 0.42)',
+        'hero-dark': '0 18px 40px -16px rgba(0, 0, 0, 0.65)',
+        fab: '0 10px 24px -6px rgba(13, 74, 52, 0.45)',
+        sheet: '0 -12px 40px -12px rgba(30, 27, 25, 0.25)',
+      },
+    },
+  },
+  plugins: [],
+};

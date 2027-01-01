@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #fff8f6;
+  --bg-card: #ffffff;
+  --bg-subtle: #fbf2ef;
+  --bg-muted: #f5ece9;
+  --bg-hover: #efe6e3;
+  --border-subtle: #e2d5cf;
+  --border-strong: #c9b6ae;
+
+  --text-primary: #1e1b19;
+  --text-secondary: #50443f;
+  --text-muted: #766862;
+
+  --accent-primary: #43271a;
+  --on-accent-primary: #ffffff;
+  --accent-ochre: #9b4500;
+  --accent-ochre-soft: #f5e2d5;
+  --accent-teal: #153234;
+
+  --semantic-income: #166534;
+  --semantic-income-soft: #e2f4ea;
+  --semantic-expense: #ba1a1a;
+  --semantic-expense-soft: #ffdad6;
+  --semantic-warning: #b45309;
+  --semantic-warning-soft: #fef3c7;
+  --semantic-wealth: #3730a3;
+  --semantic-wealth-soft: #e0e7ff;
+}
+
+.dark {
+  --bg-canvas: #161311;
+  --bg-card: #1f1b19;
+  --bg-subtle: #1a1614;
+  --bg-muted: #282320;
+  --bg-hover: #322c29;
+  --border-subtle: #3d3430;
+  --border-strong: #564943;
+
+  --text-primary: #f0e9e6;
+  --text-secondary: #cfc2bc;
+  --text-muted: #9d8e87;
+
+  --accent-primary: #eabda9;
+  --on-accent-primary: #2d180e;
+  --accent-ochre: #ffb68e;
+  --accent-ochre-soft: #43271a;
+  --accent-teal: #adccce;
+
+  --semantic-income: #34d399;
+  --semantic-income-soft: #0c3525;
+  --semantic-expense: #f87171;
+  --semantic-expense-soft: #451515;
+  --semantic-warning: #fbbf24;
+  --semantic-warning-soft: #422b08;
+  --semantic-wealth: #a5b4fc;
+  --semantic-wealth-soft: #23204a;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Smooth thin scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 9999px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-income-gradient {
+  background: linear-gradient(135deg, #093b29 0%, #11433d 48%, #166534 100%);
+}
+
+.dark .hero-income-gradient {
+  background: linear-gradient(135deg, #0a3425 0%, #133937 52%, #14532d 100%);
+}
+
+.wealth-banner-gradient {
+  background: linear-gradient(135deg, #1e1b4b 0%, #153234 55%, #312e81 100%);
+}
+
+.dark .wealth-banner-gradient {
+  background: linear-gradient(135deg, #1b1942 0%, #132c2f 55%, #262364 100%);
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Recharts crisp focus suppression */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}

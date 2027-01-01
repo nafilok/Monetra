@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CATEGORIES } from '../data/defaultCategories';
+import {
+  getAnnualSummary,
+  getBudgetStatus,
+  getBudgetSummary,
+  getCashflowSummary,
+  getMonthlyExpenseSummary,
+  getSurplusAllocation,
+} from './calculations';
+import { formatIDR, formatRupiahInput, getDaysInMonth, parseRupiahInput } from './format';
+import { parseImportedCSV } from './importExport';
+import type { AllocationRule, Expense, Income } from '../types/finance';
+
+describe('format helpers', () => {
+  it('formats IDR with dot separators and signs', () => {
+    expect(formatIDR(15000)).toBe('Rp 15.000');
+    expect(formatIDR(-157217)).toBe('-Rp 157.217');
+    expect(formatIDR(250000, { showSign: true })).toBe('+Rp 250.000');
+    expect(formatIDR(3200000, { compact: true })).toBe('Rp 3,2jt');
+  });
+
+  it('formats and parses rupiah input safely', () => {
+    expect(formatRupiahInput('15000')).toBe('15.000');
+    expect(formatRupiahInput('Rp 00250.500')).toBe('250.500');
+    expect(parseRupiahInput('Rp 1.250.000')).toBe(1250000);
+    expect(parseRupiahInput('')).toBe(0);
+  });
+
+  it('handles leap and non-leap February day counts', () => {
+    expect(getDaysInMonth('2024-02')).toBe(29);
+    expect(getDaysInMonth('2026-02')).toBe(28);
+    expect(getDaysInMonth('2026-12')).toBe(31);
+  });
+});
+
+describe('financial calculations', () => {
+  const incomes: Income[] = [
+    {
+      id: 'i1',
+      date: '2026-12-01',
+      monthKey: '2026-12',
+      amount: 6000000,
+      type: 'fixed',
+      source: 'Salary',
+      createdAt: '2026-12-01T08:00:00Z',
+    },
+    {
+      id: 'i2',
+      date: '2026-12-15',
+      monthKey: '2026-12',
+      amount: 1000000,
+      type: 'additional',
+      source: 'Warteg',
+      createdAt: '2026-12-15T08:00:00Z',
+    },
+  ];
+
+  const expenses: Expense[] = [
+    {
+      id: 'e1',
+      date: '2026-12-01',
+      monthKey: '2026-12',
+      amount: 1000000,
+      categoryId: 'cat-daily-meal',
+      note: 'Meal prep',
+      createdAt: '2026-12-01T12:00:00Z',
+    },
+    {
+      id: 'e2',
+      date: '2026-12-05',
+      monthKey: '2026-12',
+      amount: 500000,
+      categoryId: 'cat-snacking',
+      note: 'Coffee & snacks',
+      createdAt: '2026-12-05T15:00:00Z',
+    },
+  ];
+
+  it('computes cashflow and savings rate accurately', () => {
+    const cf = getCashflowSummary(incomes, expenses, '2026-12');
+    expect(cf.totalIncome).toBe(7000000);
+    expect(cf.fixedIncome).toBe(6000000);
+    expect(cf.additionalIncome).toBe(1000000);
+    expect(cf.totalExpenses).toBe(1500000);
+    expect(cf.netCashflow).toBe(5500000);
+    expect(cf.fixedNetSavings).toBe(4500000);
+    expect(cf.savingsRate).toBeCloseTo((5500000 / 7000000) * 100, 2);
+  });
+
+  it('computes no-spend days and highest spend day', () => {
+    const summary = getMonthlyExpenseSummary(expenses, '2026-12');
+    expect(summary.daysInMonth).toBe(31);
+    expect(summary.activeDaysCount).toBe(2);
+    expect(summary.noSpendDaysCount).toBe(29);
+    expect(summary.highestDay?.day).toBe(1);
+    expect(summary.highestDay?.total).toBe(1000000);
+  });
+
+  it('allocates surplus using 75/25 split and 100% additional routing', () => {
+    const cf = getCashflowSummary(incomes, expenses, '2026-12');
+    const ruleInvest: AllocationRule = {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+    };
+    const res1 = getSurplusAllocation(cf, ruleInvest);
+    // fixedNetSavings = 4,500,000 => 3,375,000 invest + 1,125,000 savings + 1,000,000 additional to invest
+    expect(res1.investAmount).toBe(4375000);
+    expect(res1.savingsAmount).toBe(1125000);
+
+    const ruleSavings: AllocationRule = {
+      ...ruleInvest,
+      additionalIncomeTarget: 'savings',
+    };
+    const res2 = getSurplusAllocation(cf, ruleSavings);
+    expect(res2.investAmount).toBe(3375000);
+    expect(res2.savingsAmount).toBe(2125000);
+  });
+
+  it('handles deficit gracefully with zero realizable defaults', () => {
+    const deficitCashflow = {
+      totalIncome: 1000000,
+      fixedIncome: 1000000,
+      additionalIncome: 0,
+      totalExpenses: 1500000,
+      netCashflow: -500000,
+      fixedNetSavings: -500000,
+      savingsRate: -50,
+    };
+    const res = getSurplusAllocation(deficitCashflow, {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+    });
+    expect(res.isDeficit).toBe(true);
+    expect(res.realizableInvest).toBe(0);
+    expect(res.realizableSavings).toBe(0);
+  });
+
+  it('evaluates budget threshold colors and daily safe-to-spend', () => {
+    expect(getBudgetStatus(79, 100)).toBe('safe');
+    expect(getBudgetStatus(80, 100)).toBe('warning');
+    expect(getBudgetStatus(99.9, 100)).toBe('warning');
+    expect(getBudgetStatus(100, 100)).toBe('overbudget');
+    expect(getBudgetStatus(50, 0)).toBe('unbudgeted');
+
+    const summary = getBudgetSummary(
+      expenses,
+      DEFAULT_CATEGORIES,
+      {
+        investPercentFromFixedSavings: 75,
+        savingsPercentFromFixedSavings: 25,
+        additionalIncomeTarget: 'invest',
+        monthlyBudgetCap: 4600000,
+      },
+      {
+        total: 7000000,
+        fixed: 6000000,
+        additional: 1000000,
+        fixedPct: 85.7,
+        additionalPct: 14.3,
+        count: 2,
+        entries: incomes,
+      },
+      '2026-12',
+      new Date(2026, 11, 22) // 10 days remaining (22..31 inclusive)
+    );
+    expect(summary.remainingDays).toBe(10);
+    expect(summary.remainingBudget).toBe(3100000);
+    expect(summary.dailySafeToSpend).toBe(310000);
+  });
+
+  it('calculates annual summary across active months', () => {
+    const ann = getAnnualSummary(incomes, expenses, 2026);
+    expect(ann.activeMonthCount).toBe(1);
+    expect(ann.totalAccumulatedSavings).toBe(5500000);
+    expect(ann.avgMonthlySavings).toBe(5500000);
+  });
+});
+
+describe('CSV importer', () => {
+  it('parses standard tabular CSV with incomes and expenses', () => {
+    const csv = [
+      'date,type,category_or_source,income_type,amount,note',
+      '2026-12-01,income,Monthly Salary,fixed,6000000,Base salary',
+      '2026-12-03,expense,Daily Meal,,35000,"Moku Moku, extra egg"',
+    ].join('\n');
+
+    const res = parseImportedCSV(csv, DEFAULT_CATEGORIES, '2026-12');
+    expect(res.format).toBe('tabular');
+    expect(res.incomesToAdd).toHaveLength(1);
+    expect(res.expensesToAdd).toHaveLength(1);
+    expect(res.expensesToAdd[0].amount).toBe(35000);
+    expect(res.expensesToAdd[0].note).toBe('Moku Moku, extra egg');
+  });
+
+  it('parses Google Sheets matrix CSV with Indonesian category aliases', () => {
+    const csv = [
+      'Day,Daily Meals,Jajanan,Hiburan,Per Hari',
+      '1,"15.000","8.000",,"23.000"',
+      '2,20000,,50000,70000',
+      'Total,35000,8000,50000,93000',
+    ].join('\n');
+
+    const res = parseImportedCSV(csv, DEFAULT_CATEGORIES, '2026-11');
+    expect(res.format).toBe('matrix');
+    expect(res.expensesToAdd).toHaveLength(4);
+    expect(res.expensesToAdd.map((e) => e.categoryId)).toEqual([
+      'cat-daily-meal',
+      'cat-snacking',
+      'cat-daily-meal',
+      'cat-entertainment',
+    ]);
+  });
+});
