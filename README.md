@@ -41,6 +41,25 @@ Monetra works immediately in **Local Mode** out of the box. To enable private cr
 
 > **Note:** Never commit `.env.local` to Git (it is already listed in `.gitignore`). The client uses only the public anon/publishable key, and strict Row Level Security (`auth.uid() = user_id`) isolates every row to your account.
 
+## Install as App (PWA)
+
+Monetra ships with a Web App Manifest, custom emerald icons, home-screen **Log Expense** shortcut (`/?action=quick-log`), and a Workbox Service Worker that caches static assets while keeping all Supabase calls strictly `NetworkOnly` (never stale).
+
+- **Android / Chrome / Edge**: Open your deployed HTTPS URL → tap **Settings & Data → Install App** (or browser menu → *Install app*).
+- **iOS (Safari)**: Open your deployed HTTPS URL → tap **Share** → **Add to Home Screen**.
+
+## Deploy to Production (Vercel / Cloudflare Pages)
+
+1. Push this repository to GitHub (`.env` and `*-import.json` are already gitignored).
+2. Import the repo in **Vercel** (or **Cloudflare Pages** / **Netlify**):
+   - Build command: `npm run build`
+   - Output directory: `dist`
+   - Add Environment Variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+   - `vercel.json` and `public/_redirects` are already included for SPA routing and no-cache headers on `sw.js` & `manifest.webmanifest`.
+3. Update **Supabase Dashboard → Authentication → URL Configuration**:
+   - Set **Site URL** to `https://<your-production-domain>`
+   - Add `https://<your-production-domain>/**` to **Redirect URLs** so Magic Link logins redirect straight back to your live app.
+
 ## Scripts
 
 - `npm run dev` — Start local Vite dev server

@@ -224,13 +224,17 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorageAdapter.save(state, userId);
   }, [state, userId, cloudHydrated]);
 
-  // Apply theme class to document element
+  // Apply theme class & sync browser/PWA status bar theme-color
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#161311' : '#0D4A34');
     }
     saveStoredTheme(theme);
   }, [theme]);
@@ -385,6 +389,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       editingExpense: config?.editingExpense ?? null,
     });
   }, []);
+
+  // Handle PWA Home-Screen shortcut: /?action=quick-log
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'quick-log') {
+      openQuickAdd({ mode: 'expense' });
+      params.delete('action');
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, [openQuickAdd]);
 
   const closeQuickAdd = useCallback(() => {
     setQuickAdd(null);

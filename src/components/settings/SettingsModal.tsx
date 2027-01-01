@@ -15,12 +15,15 @@ import {
   Moon,
   RefreshCw,
   RotateCcw,
+  Share,
+  Smartphone,
   Sun,
   Tag,
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useFinance } from '../../context/FinanceContext';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
 import {
   exportStateToJSON,
   exportTransactionsToCSV,
@@ -36,6 +39,7 @@ VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY`;
 
 export const SettingsModal: React.FC = () => {
   const { isConfigured, user, setGuestBypass, signOut } = useAuth();
+  const { canInstall, isInstalled, isIOS, promptInstall } = usePwaInstall();
   const {
     state,
     activeMonthKey,
@@ -333,6 +337,64 @@ export const SettingsModal: React.FC = () => {
               <Tag className="h-5 w-5 text-ochre" />
             </button>
           </div>
+        </section>
+
+        {/* Install App (PWA) */}
+        <section className="space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+            Install App (PWA)
+          </h3>
+          {isInstalled ? (
+            <div className="flex items-center gap-2.5 rounded-xl border border-income/30 bg-income-soft/45 px-4 py-3 text-xs">
+              <Check className="h-4 w-4 text-income shrink-0" />
+              <div>
+                <p className="font-bold text-ink">Installed as App</p>
+                <p className="text-ink-secondary">
+                  Monetra is running in standalone app mode with offline shell caching.
+                </p>
+              </div>
+            </div>
+          ) : canInstall ? (
+            <div className="rounded-xl border border-line bg-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs">
+                <Smartphone className="h-4 w-4 text-income shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-ink">Add Monetra to your Home Screen</p>
+                  <p className="text-ink-secondary mt-0.5">
+                    Instant launch, fullscreen mobile UI &amp; quick expense shortcut.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const accepted = await promptInstall();
+                  if (accepted) showToast('Monetra installed on your device!', 'success');
+                }}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl hero-income-gradient px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Install App
+              </button>
+            </div>
+          ) : isIOS ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-subtle px-4 py-3 text-xs text-ink-secondary leading-relaxed">
+              <Share className="h-4 w-4 text-ochre shrink-0 mt-0.5" />
+              <span>
+                On Safari (iPhone/iPad), tap <strong>Share</strong> →{' '}
+                <strong>Add to Home Screen</strong> to install Monetra as a native-style app.
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-subtle px-4 py-3 text-xs text-ink-secondary leading-relaxed">
+              <Smartphone className="h-4 w-4 text-ink-muted shrink-0 mt-0.5" />
+              <span>
+                Open your browser menu (⋮ or address bar icon) and select{' '}
+                <strong>Install Monetra</strong> / <strong>Add to Home Screen</strong> once opened
+                over HTTPS.
+              </span>
+            </div>
+          )}
         </section>
 
         {/* Export / Backup */}
