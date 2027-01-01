@@ -105,6 +105,8 @@ interface FinanceContextValue {
   // Allocation / budget rules
   updateAllocationRule: (patch: Partial<AllocationRule>) => void;
   setMonthlyBudgetForMonth: (monthKey: string, amount?: number) => void;
+  setCategoryBudgetForMonth: (monthKey: string, categoryId: string, amount?: number) => void;
+  resetMonthCategoryBudgets: (monthKey: string) => void;
 
   // Wealth actions
   addWealthAccount: (data: Omit<WealthAccount, 'id' | 'updatedAt'>) => void;
@@ -682,6 +684,54 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [updateAllocationRule, showToast]
   );
 
+  const setCategoryBudgetForMonth = useCallback(
+    (monthKey: string, categoryId: string, amount?: number) => {
+      const prevAll = stateRef.current.allocationRule.monthlyCategoryBudgets ?? {};
+      const nextAll: Record<string, Record<string, number>> = { ...prevAll };
+      const nextMonth: Record<string, number> = { ...(prevAll[monthKey] ?? {}) };
+      const catName =
+        stateRef.current.categories.find((c) => c.id === categoryId)?.name ?? 'Category';
+
+      if (amount && amount > 0) {
+        nextMonth[categoryId] = Math.round(amount);
+        nextAll[monthKey] = nextMonth;
+        updateAllocationRule({ monthlyCategoryBudgets: nextAll });
+        showToast(
+          `${catName} set to ${formatIDR(amount)} for ${formatMonthLabel(monthKey, true)}.`,
+          'success'
+        );
+      } else {
+        delete nextMonth[categoryId];
+        if (Object.keys(nextMonth).length > 0) {
+          nextAll[monthKey] = nextMonth;
+        } else {
+          delete nextAll[monthKey];
+        }
+        updateAllocationRule({ monthlyCategoryBudgets: nextAll });
+        showToast(
+          `${catName} reset to adaptive auto-balance for ${formatMonthLabel(monthKey, true)}.`,
+          'info'
+        );
+      }
+    },
+    [updateAllocationRule, showToast]
+  );
+
+  const resetMonthCategoryBudgets = useCallback(
+    (monthKey: string) => {
+      const prevAll = stateRef.current.allocationRule.monthlyCategoryBudgets ?? {};
+      if (!prevAll[monthKey]) return;
+      const nextAll: Record<string, Record<string, number>> = { ...prevAll };
+      delete nextAll[monthKey];
+      updateAllocationRule({ monthlyCategoryBudgets: nextAll });
+      showToast(
+        `All category budgets for ${formatMonthLabel(monthKey)} reset to Auto.`,
+        'info'
+      );
+    },
+    [updateAllocationRule, showToast]
+  );
+
   // --- Wealth Actions ---
   const addWealthAccount = useCallback(
     (data: Omit<WealthAccount, 'id' | 'updatedAt'>) => {
@@ -1000,6 +1050,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     toggleArchiveCategory,
     updateAllocationRule,
     setMonthlyBudgetForMonth,
+    setCategoryBudgetForMonth,
+    resetMonthCategoryBudgets,
     addWealthAccount,
     updateWealthAccount,
     deleteWealthAccount,

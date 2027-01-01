@@ -44,7 +44,7 @@ export const Sidebar: React.FC = () => {
       }`}
     >
       {/* Brand header */}
-      <div className="flex items-center justify-between gap-2 px-4 py-5 border-b border-line">
+      <div className="flex h-[72px] shrink-0 items-center justify-between gap-2 px-4 border-b border-line">
         <button
           type="button"
           onClick={() => setActiveTab('dashboard')}

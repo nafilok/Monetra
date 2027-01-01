@@ -73,10 +73,21 @@ export interface CategoryBudgetRow {
   category: Category;
   spent: number;
   budget: number;
+  recommendedBudget: number;
+  isCustomBudget: boolean;
   remaining: number;
   percent: number;
   status: BudgetStatus;
   txCount: number;
+}
+
+export interface AdaptiveCategoryBudgetsResult {
+  budgetsByCategory: Record<string, number>;
+  recommendedByCategory: Record<string, number>;
+  customCategoryIds: Set<string>;
+  totalAllocated: number;
+  unallocatedBudget: number;
+  usesHistoricalWeights: boolean;
 }
 
 export interface BudgetSummary {
@@ -91,6 +102,10 @@ export interface BudgetSummary {
   daysInMonth: number;
   isClosedMonth: boolean;
   dailySafeToSpend: number;
+  totalAllocatedCategoryBudgets: number;
+  unallocatedBudget: number;
+  customCategoryCount: number;
+  usesHistoricalWeights: boolean;
   categoryRows: CategoryBudgetRow[];
   counts: {
     safe: number;
@@ -365,6 +380,152 @@ export function getBudgetStatus(spent: number, budget: number): BudgetStatus {
   return 'safe';
 }
 
+function distributePool(
+  pool: number,
+  categoryIds: string[],
+  weights: number[]
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const id of categoryIds) result[id] = 0;
+
+  if (pool <= 0 || categoryIds.length === 0) return result;
+
+  const cleanPool = Math.floor(pool);
+  const step = cleanPool >= 500000 ? 5000 : cleanPool >= 50000 ? 1000 : 1;
+  const totalUnits = Math.floor(cleanPool / step);
+  if (totalUnits <= 0) return result;
+
+  const weightSum = weights.reduce((s, w) => s + (w > 0 ? w : 0), 0);
+  const normalizedWeights =
+    weightSum > 0
+      ? weights.map((w) => (w > 0 ? w : 0) / weightSum)
+      : weights.map(() => 1 / categoryIds.length);
+
+  const floors = normalizedWeights.map((share, idx) => {
+    const exact = totalUnits * share;
+    const base = Math.floor(exact);
+    return {
+      idx,
+      id: categoryIds[idx],
+      base,
+      remainder: exact - base,
+      weight: normalizedWeights[idx],
+    };
+  });
+
+  let unitsLeft = totalUnits - floors.reduce((s, f) => s + f.base, 0);
+
+  const byRemainder = [...floors].sort((a, b) => {
+    if (b.remainder !== a.remainder) return b.remainder - a.remainder;
+    if (b.weight !== a.weight) return b.weight - a.weight;
+    return a.idx - b.idx;
+  });
+
+  for (let i = 0; i < byRemainder.length && unitsLeft > 0; i++) {
+    byRemainder[i].base += 1;
+    unitsLeft -= 1;
+  }
+
+  for (const item of floors) {
+    result[item.id] = item.base * step;
+  }
+
+  return result;
+}
+
+export function computeAdaptiveCategoryBudgets(
+  activeCategories: Category[],
+  allExpenses: Expense[],
+  monthKey: string,
+  monthlyCap: number,
+  monthCustomOverrides?: Record<string, number>
+): AdaptiveCategoryBudgetsResult {
+  if (activeCategories.length === 0) {
+    return {
+      budgetsByCategory: {},
+      recommendedByCategory: {},
+      customCategoryIds: new Set<string>(),
+      totalAllocated: 0,
+      unallocatedBudget: Math.max(0, Math.round(monthlyCap)),
+      usesHistoricalWeights: false,
+    };
+  }
+
+  const positiveBaselines = activeCategories
+    .map((c) => c.monthlyBudget ?? 0)
+    .filter((b) => b > 0);
+  const fallbackBaseline =
+    positiveBaselines.length > 0
+      ? positiveBaselines.reduce((s, v) => s + v, 0) / positiveBaselines.length
+      : 250000;
+
+  const rawBaselines = activeCategories.map((c) =>
+    c.monthlyBudget && c.monthlyBudget > 0 ? c.monthlyBudget : fallbackBaseline
+  );
+  const baselineTotal = rawBaselines.reduce((s, v) => s + v, 0);
+  const baselineShares = rawBaselines.map((v) =>
+    baselineTotal > 0 ? v / baselineTotal : 1 / activeCategories.length
+  );
+
+  // Prior-month historical spending strictly before active monthKey
+  const activeIdSet = new Set(activeCategories.map((c) => c.id));
+  const historicalTotals = new Map<string, number>();
+  let totalHistoricalSpend = 0;
+  for (const exp of allExpenses) {
+    if (exp.monthKey < monthKey && activeIdSet.has(exp.categoryId) && exp.amount > 0) {
+      historicalTotals.set(exp.categoryId, (historicalTotals.get(exp.categoryId) ?? 0) + exp.amount);
+      totalHistoricalSpend += exp.amount;
+    }
+  }
+
+  const usesHistoricalWeights = totalHistoricalSpend > 0;
+  const finalWeights = activeCategories.map((cat, idx) => {
+    if (!usesHistoricalWeights) return baselineShares[idx];
+    const histShare = (historicalTotals.get(cat.id) ?? 0) / totalHistoricalSpend;
+    return 0.7 * histShare + 0.3 * baselineShares[idx];
+  });
+
+  const safeCap = Math.max(0, Math.round(monthlyCap));
+  const allIds = activeCategories.map((c) => c.id);
+  const recommendedByCategory = distributePool(safeCap, allIds, finalWeights);
+
+  const customCategoryIds = new Set<string>();
+  const budgetsByCategory: Record<string, number> = {};
+  const autoIds: string[] = [];
+  const autoWeights: number[] = [];
+  let customSum = 0;
+
+  activeCategories.forEach((cat, idx) => {
+    const rawOverride = monthCustomOverrides?.[cat.id];
+    if (rawOverride !== undefined && Number.isFinite(rawOverride) && rawOverride > 0) {
+      const amount = Math.round(rawOverride);
+      customCategoryIds.add(cat.id);
+      budgetsByCategory[cat.id] = amount;
+      customSum += amount;
+    } else {
+      autoIds.push(cat.id);
+      autoWeights.push(finalWeights[idx]);
+    }
+  });
+
+  const remainingPool = Math.max(0, safeCap - customSum);
+  const autoAllocated = distributePool(remainingPool, autoIds, autoWeights);
+  for (const id of autoIds) {
+    budgetsByCategory[id] = autoAllocated[id] ?? 0;
+  }
+
+  const totalAllocated = allIds.reduce((sum, id) => sum + (budgetsByCategory[id] ?? 0), 0);
+
+  return {
+    budgetsByCategory,
+    recommendedByCategory,
+    customCategoryIds,
+    totalAllocated,
+    unallocatedBudget: safeCap - totalAllocated,
+    usesHistoricalWeights,
+  };
+}
+
 export function getBudgetSummary(
   expenses: Expense[],
   categories: Category[],
@@ -397,6 +558,14 @@ export function getBudgetSummary(
   const isCustomMonthCap = Boolean(monthOverride && monthOverride > 0);
   const monthlyCap = isCustomMonthCap ? (monthOverride as number) : defaultCap;
 
+  const adaptive = computeAdaptiveCategoryBudgets(
+    activeCategories,
+    expenses,
+    monthKey,
+    monthlyCap,
+    rule.monthlyCategoryBudgets?.[monthKey]
+  );
+
   const daysInMonth = getDaysInMonth(monthKey);
   const refMonthKey = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
 
@@ -418,13 +587,17 @@ export function getBudgetSummary(
   const categoryRows: CategoryBudgetRow[] = activeCategories
     .map((category) => {
       const stats = spentByCat[category.id] ?? { spent: 0, count: 0 };
-      const budget = category.monthlyBudget ?? 0;
+      const budget = adaptive.budgetsByCategory[category.id] ?? 0;
+      const recommendedBudget = adaptive.recommendedByCategory[category.id] ?? 0;
+      const isCustomBudget = adaptive.customCategoryIds.has(category.id);
       const status = getBudgetStatus(stats.spent, budget);
       counts[status] += 1;
       return {
         category,
         spent: stats.spent,
         budget,
+        recommendedBudget,
+        isCustomBudget,
         remaining: budget - stats.spent,
         percent: budget > 0 ? (stats.spent / budget) * 100 : 0,
         status,
@@ -432,7 +605,7 @@ export function getBudgetSummary(
       };
     })
     .sort((a, b) => {
-      // Surface overbudget & warning first, then by spent desc
+      // Surface overbudget & warning first, then spent desc, then budget desc, then name asc
       const rank: Record<BudgetStatus, number> = {
         overbudget: 0,
         warning: 1,
@@ -440,7 +613,9 @@ export function getBudgetSummary(
         unbudgeted: 3,
       };
       if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
-      return b.spent - a.spent;
+      if (b.spent !== a.spent) return b.spent - a.spent;
+      if (b.budget !== a.budget) return b.budget - a.budget;
+      return a.category.name.localeCompare(b.category.name);
     });
 
   return {
@@ -455,6 +630,10 @@ export function getBudgetSummary(
     daysInMonth,
     isClosedMonth,
     dailySafeToSpend,
+    totalAllocatedCategoryBudgets: adaptive.totalAllocated,
+    unallocatedBudget: adaptive.unallocatedBudget,
+    customCategoryCount: adaptive.customCategoryIds.size,
+    usesHistoricalWeights: adaptive.usesHistoricalWeights,
     categoryRows,
     counts,
   };

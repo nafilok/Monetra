@@ -45,6 +45,7 @@ export interface AllocationRule {
   additionalIncomeTarget: AdditionalIncomeTarget; // default 'invest'
   monthlyBudgetCap?: number;
   monthlyBudgetCaps?: Record<string, number>; // per-month overrides keyed by 'YYYY-MM'
+  monthlyCategoryBudgets?: Record<string, Record<string, number>>; // per-month custom category overrides
   autoCarryFixedIncome?: boolean;
 }
 

@@ -33,6 +33,7 @@ export interface SettingsRow {
   additional_income_target: AdditionalIncomeTarget;
   monthly_budget_cap: NumericLike;
   monthly_budget_caps?: Record<string, NumericLike> | null;
+  monthly_category_budgets?: Record<string, Record<string, NumericLike>> | null;
   auto_carry_fixed_income: boolean;
   auto_carried_months: string[] | null;
   updated_at?: string;
@@ -130,6 +131,27 @@ function sanitizeBudgetCaps(raw: unknown): Record<string, number> {
   return result;
 }
 
+function sanitizeMonthlyCategoryBudgets(raw: unknown): Record<string, Record<string, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, Record<string, number>> = {};
+  for (const [monthKey, catMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}$/.test(monthKey) || !catMap || typeof catMap !== 'object' || Array.isArray(catMap)) {
+      continue;
+    }
+    const cleanCats: Record<string, number> = {};
+    for (const [catId, val] of Object.entries(catMap as Record<string, NumericLike>)) {
+      const num = toOptInt(val);
+      if (catId && num && num > 0) {
+        cleanCats[catId] = num;
+      }
+    }
+    if (Object.keys(cleanCats).length > 0) {
+      result[monthKey] = cleanCats;
+    }
+  }
+  return result;
+}
+
 // --- Settings ---
 export function toSettingsRow(
   userId: string,
@@ -146,6 +168,7 @@ export function toSettingsRow(
         ? Math.round(rule.monthlyBudgetCap)
         : null,
     monthly_budget_caps: sanitizeBudgetCaps(rule.monthlyBudgetCaps),
+    monthly_category_budgets: sanitizeMonthlyCategoryBudgets(rule.monthlyCategoryBudgets),
     auto_carry_fixed_income: Boolean(rule.autoCarryFixedIncome),
     auto_carried_months: autoCarriedMonths,
     updated_at: new Date().toISOString(),
@@ -157,6 +180,7 @@ export function fromSettingsRow(row: SettingsRow): {
   autoCarriedMonths: string[];
 } {
   const caps = sanitizeBudgetCaps(row.monthly_budget_caps);
+  const categoryBudgets = sanitizeMonthlyCategoryBudgets(row.monthly_category_budgets);
   return {
     allocationRule: {
       investPercentFromFixedSavings: toInt(row.invest_percent_from_fixed_savings, 75),
@@ -164,6 +188,9 @@ export function fromSettingsRow(row: SettingsRow): {
       additionalIncomeTarget: row.additional_income_target ?? 'invest',
       monthlyBudgetCap: toOptInt(row.monthly_budget_cap),
       ...(Object.keys(caps).length > 0 ? { monthlyBudgetCaps: caps } : {}),
+      ...(Object.keys(categoryBudgets).length > 0
+        ? { monthlyCategoryBudgets: categoryBudgets }
+        : {}),
       autoCarryFixedIncome: Boolean(row.auto_carry_fixed_income),
     },
     autoCarriedMonths: Array.isArray(row.auto_carried_months) ? row.auto_carried_months : [],

@@ -30,6 +30,9 @@ describe('Supabase row mappers', () => {
         additionalIncomeTarget: 'savings',
         monthlyBudgetCap: 4500000,
         monthlyBudgetCaps: { '2026-12': 3500000, '2027-01': 2800000 },
+        monthlyCategoryBudgets: {
+          '2027-01': { 'cat-daily-meal': 800000, 'cat-snacking': 200000 },
+        },
         autoCarryFixedIncome: true,
       },
       ['2026-12']
@@ -38,6 +41,10 @@ describe('Supabase row mappers', () => {
       ...row,
       monthly_budget_cap: '4500000',
       monthly_budget_caps: { '2026-12': '3500000', '2027-01': 2800000 },
+      monthly_category_budgets: {
+        '2027-01': { 'cat-daily-meal': '800000', 'cat-snacking': 200000, 'cat-empty': 0 },
+        invalid: { 'cat-daily-meal': 500000 },
+      },
     });
     expect(hydrated.allocationRule.investPercentFromFixedSavings).toBe(70);
     expect(hydrated.allocationRule.savingsPercentFromFixedSavings).toBe(30);
@@ -46,6 +53,9 @@ describe('Supabase row mappers', () => {
     expect(hydrated.allocationRule.monthlyBudgetCaps).toEqual({
       '2026-12': 3500000,
       '2027-01': 2800000,
+    });
+    expect(hydrated.allocationRule.monthlyCategoryBudgets).toEqual({
+      '2027-01': { 'cat-daily-meal': 800000, 'cat-snacking': 200000 },
     });
     expect(hydrated.allocationRule.autoCarryFixedIncome).toBe(true);
     expect(hydrated.autoCarriedMonths).toEqual(['2026-12']);

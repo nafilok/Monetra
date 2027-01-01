@@ -366,7 +366,7 @@ export const DashboardView: React.FC = () => {
                         Journal Notes &amp; Categories
                       </th>
                       <th className="px-4 sm:px-5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted text-right">
-                        Per Hari
+                        Per Day
                       </th>
                     </tr>
                   </thead>

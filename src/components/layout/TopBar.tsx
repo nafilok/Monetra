@@ -36,8 +36,8 @@ export const TopBar: React.FC = () => {
   const current = tabTitles[activeTab] ?? tabTitles.dashboard;
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-card/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-20 border-b border-line bg-card/90 backdrop-blur-md lg:h-[72px]">
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:py-0">
         {/* Left: Mobile Brand / Desktop Page Title */}
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="lg:hidden inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hero-income-gradient text-white">

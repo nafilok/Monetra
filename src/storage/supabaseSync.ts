@@ -183,21 +183,23 @@ export async function upsertSettings(
   autoCarriedMonths: string[]
 ) {
   const client = requireClient();
-  const payload = toSettingsRow(userId, rule, autoCarriedMonths);
-  const { error } = await client
-    .from('monetra_settings')
-    .upsert(payload, { onConflict: 'user_id' });
-  if (error) {
-    // Graceful fallback if migration 002_monthly_budget_caps.sql hasn't been run yet
-    if (error.message.includes('monthly_budget_caps')) {
-      const { monthly_budget_caps: _omit, ...legacyPayload } = payload;
-      const retry = await client
-        .from('monetra_settings')
-        .upsert(legacyPayload, { onConflict: 'user_id' });
-      if (retry.error) throw new Error(`monetra_settings: ${retry.error.message}`);
-      return;
+  const payload: Record<string, unknown> = { ...toSettingsRow(userId, rule, autoCarriedMonths) };
+  const optionalCols = ['monthly_category_budgets', 'monthly_budget_caps'];
+
+  for (let attempt = 0; attempt <= optionalCols.length; attempt++) {
+    const { error } = await client
+      .from('monetra_settings')
+      .upsert(payload, { onConflict: 'user_id' });
+    if (!error) return;
+
+    // Graceful fallback if optional migrations (002 / 003) haven't been run yet
+    const missingCol = optionalCols.find(
+      (col) => col in payload && error.message.includes(col)
+    );
+    if (!missingCol) {
+      throw new Error(`monetra_settings: ${error.message}`);
     }
-    throw new Error(`monetra_settings: ${error.message}`);
+    delete payload[missingCol];
   }
 }
 

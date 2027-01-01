@@ -224,6 +224,158 @@ describe('financial calculations', () => {
     expect(novBudget.isCustomMonthCap).toBe(false);
   });
 
+  it('adaptively allocates category budgets to fit overall monthly cap', () => {
+    const rule: AllocationRule = {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+      monthlyBudgetCaps: {
+        '2027-01': 2000000,
+      },
+    };
+    const incSummary = {
+      total: 4000000,
+      fixed: 4000000,
+      additional: 0,
+      fixedPct: 100,
+      additionalPct: 0,
+      count: 1,
+      entries: [],
+    };
+    // No prior-month expenses -> default weights
+    const summary = getBudgetSummary([], DEFAULT_CATEGORIES, rule, incSummary, '2027-01');
+    expect(summary.usesHistoricalWeights).toBe(false);
+    expect(summary.totalAllocatedCategoryBudgets).toBe(2000000);
+    expect(summary.unallocatedBudget).toBe(0);
+    expect(summary.customCategoryCount).toBe(0);
+    for (const row of summary.categoryRows) {
+      expect(row.budget % 5000).toBe(0);
+      expect(row.isCustomBudget).toBe(false);
+    }
+    const dailyMeal = summary.categoryRows.find((r) => r.category.id === 'cat-daily-meal');
+    const maxBudget = Math.max(...summary.categoryRows.map((r) => r.budget));
+    expect(dailyMeal?.budget).toBe(maxBudget);
+  });
+
+  it('weights adaptive category budgets using prior-month historical spending', () => {
+    const historicalExpenses: Expense[] = [
+      {
+        id: 'h1',
+        date: '2026-12-05',
+        monthKey: '2026-12',
+        amount: 900000,
+        categoryId: 'cat-transport',
+        createdAt: '2026-12-05T10:00:00Z',
+      },
+      {
+        id: 'h2',
+        date: '2026-12-06',
+        monthKey: '2026-12',
+        amount: 100000,
+        categoryId: 'cat-daily-meal',
+        createdAt: '2026-12-06T10:00:00Z',
+      },
+    ];
+    const rule: AllocationRule = {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+      monthlyBudgetCaps: {
+        '2027-01': 2000000,
+      },
+    };
+    const incSummary = {
+      total: 4000000,
+      fixed: 4000000,
+      additional: 0,
+      fixedPct: 100,
+      additionalPct: 0,
+      count: 1,
+      entries: [],
+    };
+    const withoutHist = getBudgetSummary([], DEFAULT_CATEGORIES, rule, incSummary, '2027-01');
+    const withHist = getBudgetSummary(
+      historicalExpenses,
+      DEFAULT_CATEGORIES,
+      rule,
+      incSummary,
+      '2027-01'
+    );
+    expect(withHist.usesHistoricalWeights).toBe(true);
+    expect(withHist.totalAllocatedCategoryBudgets).toBeLessThanOrEqual(2000000);
+    const transportBefore = withoutHist.categoryRows.find((r) => r.category.id === 'cat-transport')!.budget;
+    const transportAfter = withHist.categoryRows.find((r) => r.category.id === 'cat-transport')!.budget;
+    expect(transportAfter).toBeGreaterThan(transportBefore);
+  });
+
+  it('locks custom category override and rebalances remaining Auto categories', () => {
+    const rule: AllocationRule = {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+      monthlyBudgetCaps: {
+        '2027-01': 2000000,
+      },
+      monthlyCategoryBudgets: {
+        '2027-01': {
+          'cat-daily-meal': 800000,
+        },
+      },
+    };
+    const incSummary = {
+      total: 4000000,
+      fixed: 4000000,
+      additional: 0,
+      fixedPct: 100,
+      additionalPct: 0,
+      count: 1,
+      entries: [],
+    };
+    const summary = getBudgetSummary([], DEFAULT_CATEGORIES, rule, incSummary, '2027-01');
+    const dailyMeal = summary.categoryRows.find((r) => r.category.id === 'cat-daily-meal')!;
+    expect(dailyMeal.isCustomBudget).toBe(true);
+    expect(dailyMeal.budget).toBe(800000);
+    expect(summary.customCategoryCount).toBe(1);
+    const autoSum = summary.categoryRows
+      .filter((r) => !r.isCustomBudget)
+      .reduce((s, r) => s + r.budget, 0);
+    expect(autoSum).toBe(1200000);
+    expect(summary.totalAllocatedCategoryBudgets).toBe(2000000);
+    expect(summary.unallocatedBudget).toBe(0);
+  });
+
+  it('flags over-allocation and zeroes Auto categories when custom overrides exceed cap', () => {
+    const rule: AllocationRule = {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+      monthlyBudgetCaps: {
+        '2027-01': 2000000,
+      },
+      monthlyCategoryBudgets: {
+        '2027-01': {
+          'cat-daily-meal': 1500000,
+          'cat-snacking': 800000,
+        },
+      },
+    };
+    const incSummary = {
+      total: 4000000,
+      fixed: 4000000,
+      additional: 0,
+      fixedPct: 100,
+      additionalPct: 0,
+      count: 1,
+      entries: [],
+    };
+    const summary = getBudgetSummary([], DEFAULT_CATEGORIES, rule, incSummary, '2027-01');
+    expect(summary.totalAllocatedCategoryBudgets).toBe(2300000);
+    expect(summary.unallocatedBudget).toBe(-300000);
+    for (const row of summary.categoryRows.filter((r) => !r.isCustomBudget)) {
+      expect(row.budget).toBe(0);
+    }
+  });
+
   it('calculates annual summary across active months', () => {
     const ann = getAnnualSummary(incomes, expenses, 2026);
     expect(ann.activeMonthCount).toBe(1);
