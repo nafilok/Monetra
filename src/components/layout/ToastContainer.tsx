@@ -26,7 +26,7 @@ export const ToastContainer: React.FC = () => {
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {iconMap[toast.type]}
-              <span className="truncate font-medium">{toast.message}</span>
+              <span className="break-words leading-snug font-medium">{toast.message}</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {toast.onUndo && (

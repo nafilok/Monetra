@@ -3,21 +3,23 @@ import type { MonetraState } from '../types/finance';
 export const STORAGE_KEY = 'monetra_state_v1';
 export const THEME_KEY = 'monetra_theme_v1';
 
+export function getStorageKey(userId?: string): string {
+  return userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
+}
+
 export interface StorageAdapter {
-  load(): MonetraState | null;
-  save(state: MonetraState): void;
-  clear(): void;
+  load(userId?: string): MonetraState | null;
+  save(state: MonetraState, userId?: string): void;
+  clear(userId?: string): void;
 }
 
 /**
- * LocalStorage-backed persistence adapter.
- * Structured as a small interface so Supabase / Firebase / IndexedDB can
- * replace it later with minimal changes in FinanceContext.
+ * LocalStorage-backed persistence & per-user cloud cache adapter.
  */
 export const localStorageAdapter: StorageAdapter = {
-  load() {
+  load(userId?: string) {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(getStorageKey(userId));
       if (!raw) return null;
       const parsed = JSON.parse(raw) as MonetraState;
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.expenses)) {
@@ -29,17 +31,17 @@ export const localStorageAdapter: StorageAdapter = {
     }
   },
 
-  save(state: MonetraState) {
+  save(state: MonetraState, userId?: string) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(getStorageKey(userId), JSON.stringify(state));
     } catch (err) {
       console.warn('Monetra: unable to persist state to localStorage', err);
     }
   },
 
-  clear() {
+  clear(userId?: string) {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(getStorageKey(userId));
     } catch {
       // ignore
     }

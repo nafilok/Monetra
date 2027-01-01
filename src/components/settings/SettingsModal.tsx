@@ -1,15 +1,25 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
+  Cloud,
+  CloudOff,
+  CloudUpload,
+  Copy,
   Database,
   Download,
   FileSpreadsheet,
+  Loader2,
+  LogOut,
+  Mail,
   Moon,
+  RefreshCw,
   RotateCcw,
   Sun,
   Tag,
   Upload,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useFinance } from '../../context/FinanceContext';
 import {
   exportStateToJSON,
@@ -18,10 +28,14 @@ import {
   parseImportedJSON,
   type CSVImportPreview,
 } from '../../utils/importExport';
-import { formatMonthLabel } from '../../utils/format';
+import { formatMonthLabel, formatTimestamp } from '../../utils/format';
 import { Modal } from '../common/Modal';
 
+const ENV_SNIPPET = `VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY`;
+
 export const SettingsModal: React.FC = () => {
+  const { isConfigured, user, setGuestBypass, signOut } = useAuth();
   const {
     state,
     activeMonthKey,
@@ -30,6 +44,12 @@ export const SettingsModal: React.FC = () => {
     setCategoryManagerOpen,
     theme,
     toggleTheme,
+    syncStatus,
+    lastSyncedAt,
+    syncError,
+    hasLocalGuestData,
+    syncNow,
+    pushLocalToCloud,
     importFullState,
     importCSVEntries,
     loadDemoData,
@@ -41,6 +61,19 @@ export const SettingsModal: React.FC = () => {
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [csvPreview, setCsvPreview] = useState<CSVImportPreview | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [copiedEnv, setCopiedEnv] = useState(false);
+  const [confirmUploadLocal, setConfirmUploadLocal] = useState(false);
+
+  const handleCopyEnv = async () => {
+    try {
+      await navigator.clipboard.writeText(ENV_SNIPPET);
+      setCopiedEnv(true);
+      window.setTimeout(() => setCopiedEnv(false), 2000);
+      showToast('Env template copied!', 'info');
+    } catch {
+      showToast('Copy failed — copy the snippet manually.', 'warning');
+    }
+  };
 
   const handleJSONFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -84,13 +117,183 @@ export const SettingsModal: React.FC = () => {
       onClose={() => {
         setCsvPreview(null);
         setConfirmReset(false);
+        setConfirmUploadLocal(false);
         setSettingsOpen(false);
       }}
       title="Settings & Data"
-      subtitle="Appearance, backups, Google Sheets CSV migration & workspace reset"
+      subtitle="Cloud sync, Magic Link account, backups & Google Sheets CSV migration"
       maxWidthClass="md:max-w-xl"
     >
       <div className="space-y-5">
+        {/* Cloud Sync & Account */}
+        <section className="space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+            Cloud Sync &amp; Account
+          </h3>
+
+          {!isConfigured ? (
+            <div className="rounded-xl border border-line bg-subtle p-4 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-ink-secondary">
+                  <CloudOff className="h-4 w-4" />
+                </span>
+                <div className="text-xs leading-relaxed">
+                  <p className="font-bold text-ink">Running in Local Mode</p>
+                  <p className="text-ink-secondary mt-0.5">
+                    Connect your free Supabase project to enable Magic Link login and real-time sync
+                    across phone &amp; laptop.
+                  </p>
+                </div>
+              </div>
+
+              <ol className="space-y-1.5 text-xs text-ink-secondary list-decimal list-inside pl-0.5">
+                <li>
+                  Run <code className="font-mono text-[11px] text-ink bg-card px-1.5 py-0.5 rounded border border-line">supabase/migrations/001_monetra_schema.sql</code> in Supabase SQL Editor.
+                </li>
+                <li>
+                  Enable <strong>Email (Magic Link)</strong> &amp; add your app URL under{' '}
+                  <em>Authentication → URL Configuration</em>.
+                </li>
+                <li>
+                  Create <code className="font-mono text-[11px] text-ink bg-card px-1.5 py-0.5 rounded border border-line">.env.local</code> with the keys below, then restart <code className="font-mono text-[11px]">npm run dev</code>.
+                </li>
+              </ol>
+
+              <div className="relative rounded-lg border border-line bg-card px-3 py-2.5 pr-10">
+                <pre className="font-mono text-[10px] sm:text-[11px] text-ink overflow-x-auto leading-relaxed">
+                  {ENV_SNIPPET}
+                </pre>
+                <button
+                  type="button"
+                  onClick={handleCopyEnv}
+                  aria-label="Copy .env.local template"
+                  className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink"
+                >
+                  {copiedEnv ? (
+                    <Check className="h-3.5 w-3.5 text-income" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+          ) : !user ? (
+            <div className="rounded-xl border border-income/30 bg-income-soft/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs">
+                <p className="font-bold text-ink">Supabase is ready to connect</p>
+                <p className="text-ink-secondary mt-0.5">
+                  Sign in with Magic Link to sync your personal finances in the cloud.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setGuestBypass(false);
+                }}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-income px-4 py-2 text-xs font-bold text-white hover:opacity-90"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                Sign In with Magic Link
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-line bg-subtle p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span
+                    className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                      syncStatus === 'error'
+                        ? 'bg-expense-soft text-expense'
+                        : syncStatus === 'syncing'
+                        ? 'bg-wealth-soft text-wealth'
+                        : 'bg-income-soft text-income'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Cloud className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0 text-xs">
+                    <p className="font-bold text-ink truncate">{user.email}</p>
+                    <p className="text-ink-secondary mt-0.5">
+                      {syncStatus === 'syncing'
+                        ? 'Syncing with Supabase...'
+                        : syncStatus === 'error'
+                        ? `Sync issue: ${syncError ?? 'Check connection'}`
+                        : lastSyncedAt
+                        ? `Synced · ${formatTimestamp(lastSyncedAt)}`
+                        : 'Connected to Supabase Cloud'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void signOut();
+                    setSettingsOpen(false);
+                  }}
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink-secondary hover:bg-expense-soft hover:text-expense"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncStatus === 'syncing'}
+                  onClick={() => void syncNow()}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-semibold text-ink hover:bg-hover disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-income" />
+                  Sync Now
+                </button>
+
+                {hasLocalGuestData && !confirmUploadLocal && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmUploadLocal(true)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-wealth/30 bg-wealth-soft/60 px-3 text-xs font-semibold text-wealth hover:bg-wealth-soft"
+                  >
+                    <CloudUpload className="h-3.5 w-3.5" />
+                    Upload Local Data to Cloud
+                  </button>
+                )}
+              </div>
+
+              {confirmUploadLocal && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-wealth/40 bg-wealth-soft/40 px-3 py-2 text-xs">
+                  <span className="flex-1 text-ink font-medium">
+                    Replace current cloud data with your saved local browser data?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmUploadLocal(false)}
+                    className="rounded-md bg-card px-2.5 py-1 font-semibold text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmUploadLocal(false);
+                      void pushLocalToCloud();
+                    }}
+                    className="rounded-md bg-wealth px-2.5 py-1 font-bold text-white"
+                  >
+                    Replace &amp; Upload
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* Theme & Categories */}
         <section className="space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">Preferences</h3>
@@ -278,7 +481,7 @@ export const SettingsModal: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-expense bg-expense-soft px-3 py-2 w-full">
                 <AlertTriangle className="h-4 w-4 text-expense shrink-0" />
                 <span className="text-xs font-semibold text-expense flex-1">
-                  Erase all saved transactions &amp; accounts?
+                  Erase all {user ? 'cloud & local' : 'saved'} transactions &amp; accounts?
                 </span>
                 <button
                   type="button"
@@ -302,8 +505,9 @@ export const SettingsModal: React.FC = () => {
             )}
           </div>
           <p className="text-[11px] text-ink-muted">
-            Current storage: local browser persistence ({state.incomes.length} incomes,{' '}
-            {state.expenses.length} expenses, {state.wealthAccounts.length} wealth accounts).
+            Active mode: {user ? `Supabase Cloud (${user.email})` : 'Local browser storage'} (
+            {state.incomes.length} incomes, {state.expenses.length} expenses,{' '}
+            {state.wealthAccounts.length} wealth accounts).
           </p>
         </section>
       </div>

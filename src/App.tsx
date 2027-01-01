@@ -1,5 +1,8 @@
 import React from 'react';
+import { BookOpen, Loader2 } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { CategoryManagerModal } from './components/budget/CategoryManagerModal';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Sidebar } from './components/layout/Sidebar';
@@ -53,11 +56,39 @@ const MonetraShell: React.FC = () => {
   );
 };
 
-export function App() {
+const AuthGate: React.FC = () => {
+  const { isConfigured, user, loading, guestBypass } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-canvas text-ink flex flex-col items-center justify-center gap-3 px-4">
+        <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl hero-income-gradient text-white shadow-sm">
+          <BookOpen className="h-6 w-6" />
+        </div>
+        <div className="flex items-center gap-2 text-sm font-semibold text-ink-secondary">
+          <Loader2 className="h-4 w-4 animate-spin text-income" />
+          Loading Monetra...
+        </div>
+      </div>
+    );
+  }
+
+  if (isConfigured && !user && !guestBypass) {
+    return <AuthScreen />;
+  }
+
   return (
     <FinanceProvider>
       <MonetraShell />
     </FinanceProvider>
+  );
+};
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AuthGate />
+    </AuthProvider>
   );
 }
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { formatMonthLabel, shiftMonth } from '../../utils/format';
+import { CloudStatusBadge } from '../auth/CloudStatusBadge';
 
 export const TopBar: React.FC = () => {
   const {
@@ -106,7 +107,9 @@ export const TopBar: React.FC = () => {
             />
           </form>
 
-          {/* Theme toggle (visible on mobile/tablet; also in sidebar on desktop) */}
+          {/* Cloud status pill on tablet (mobile uses Settings dot to preserve header width) */}
+          <CloudStatusBadge compact className="hidden sm:inline-flex lg:hidden px-2" />
+
           <button
             type="button"
             onClick={toggleTheme}

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import type { NavTab } from '../../types/finance';
+import { CloudStatusBadge } from '../auth/CloudStatusBadge';
 
 export const NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
@@ -113,6 +114,10 @@ export const Sidebar: React.FC = () => {
 
       {/* Bottom utilities */}
       <div className="px-3 py-3 border-t border-line space-y-1">
+        <div className={`px-1 pb-1.5 flex ${sidebarCollapsed ? 'justify-center' : ''}`}>
+          <CloudStatusBadge compact={sidebarCollapsed} className={sidebarCollapsed ? 'px-1.5' : 'w-full justify-center py-1.5'} />
+        </div>
+
         <button
           type="button"
           onClick={toggleTheme}

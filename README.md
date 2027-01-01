@@ -13,7 +13,7 @@ Monetra is an adaptive **mobile & desktop** personal finance web app designed fo
 - **Budgeting & Smart Surplus Allocation**: Monthly cap & per-category progress bars, Daily Safe-to-Spend calculation, configurable Invest/Savings split ratio (default 75% / 25%), and Additional Income routing (`100% Invest` / `100% Savings` / `Split`).
 - **Net Worth Tracker**: Multi-account tracking (`Cash/Bank`, `E-Wallet`, `Emergency Fund`, `Investment`, `Liability`), historical growth chart, 1-click Monthly Allocation Realization, and Balance Update History log.
 - **Analytics**: Monthly & Annual/YTD views, daily spending bar/area chart, category donut/bar distribution + summary table (total, share %, count, mean/tx), and Month-over-Month Income vs Expenses vs Surplus trends.
-- **Persistence & Migration**: Automatic `localStorage` persistence via a clean storage adapter interface, JSON backup/restore, CSV export & import (supporting both standard tabular CSV and Google Sheets monthly matrix CSV), demo dataset, and Reset to Empty.
+- **Persistence & Migration**: Local browser persistence (`localStorage`), optional **Supabase PostgreSQL Cloud Sync + Magic Link Auth** (strict Row Level Security per user), JSON backup/restore, CSV export & import (standard tabular CSV and Google Sheets monthly matrix CSV), demo dataset, and Reset to Empty.
 
 ## Getting Started
 
@@ -21,6 +21,25 @@ Monetra is an adaptive **mobile & desktop** personal finance web app designed fo
 npm install
 npm run dev
 ```
+
+## Supabase Cloud Sync & Magic Link Setup
+
+Monetra works immediately in **Local Mode** out of the box. To enable private cross-device sync (phone & laptop) with **Magic Link** login:
+
+1. **Create a free Supabase project** at https://supabase.com.
+2. **Create the database tables & RLS policies**:
+   - Open **SQL Editor → New Query** in your Supabase Dashboard.
+   - Paste the contents of [`supabase/migrations/001_monetra_schema.sql`](supabase/migrations/001_monetra_schema.sql) and click **Run**.
+3. **Configure Magic Link Auth**:
+   - Go to **Authentication → Providers → Email** and make sure **Email** is enabled (Magic Link / Email OTP is enabled by default).
+   - Go to **Authentication → URL Configuration**:
+     - Set **Site URL** to `http://localhost:5173` (update to your production HTTPS URL once deployed).
+     - Add `http://localhost:5173/**` and `http://127.0.0.1:5173/**` under **Redirect URLs**.
+4. **Add your project keys**:
+   - Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (found under **Project Settings → API**).
+   - Restart `npm run dev`. A fresh cloud account automatically starts clean with the 10 default categories (ready for your real data or Google Sheets CSV import).
+
+> **Note:** Never commit `.env.local` to Git (it is already listed in `.gitignore`). The client uses only the public anon/publishable key, and strict Row Level Security (`auth.uid() = user_id`) isolates every row to your account.
 
 ## Scripts
 
