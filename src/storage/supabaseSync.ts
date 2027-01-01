@@ -183,10 +183,22 @@ export async function upsertSettings(
   autoCarriedMonths: string[]
 ) {
   const client = requireClient();
+  const payload = toSettingsRow(userId, rule, autoCarriedMonths);
   const { error } = await client
     .from('monetra_settings')
-    .upsert(toSettingsRow(userId, rule, autoCarriedMonths), { onConflict: 'user_id' });
-  if (error) throw new Error(`monetra_settings: ${error.message}`);
+    .upsert(payload, { onConflict: 'user_id' });
+  if (error) {
+    // Graceful fallback if migration 002_monthly_budget_caps.sql hasn't been run yet
+    if (error.message.includes('monthly_budget_caps')) {
+      const { monthly_budget_caps: _omit, ...legacyPayload } = payload;
+      const retry = await client
+        .from('monetra_settings')
+        .upsert(legacyPayload, { onConflict: 'user_id' });
+      if (retry.error) throw new Error(`monetra_settings: ${retry.error.message}`);
+      return;
+    }
+    throw new Error(`monetra_settings: ${error.message}`);
+  }
 }
 
 // --- Categories ---

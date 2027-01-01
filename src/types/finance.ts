@@ -44,6 +44,7 @@ export interface AllocationRule {
   savingsPercentFromFixedSavings: number; // default 25
   additionalIncomeTarget: AdditionalIncomeTarget; // default 'invest'
   monthlyBudgetCap?: number;
+  monthlyBudgetCaps?: Record<string, number>; // per-month overrides keyed by 'YYYY-MM'
   autoCarryFixedIncome?: boolean;
 }
 

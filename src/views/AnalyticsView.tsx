@@ -1,11 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart2,
   CalendarCheck2,
   Flame,
+  Pencil,
   PieChart as PieChartIcon,
+  Plus,
+  Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   Area,
@@ -19,6 +23,7 @@ import {
   Line,
   Pie,
   PieChart,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -33,6 +38,7 @@ import {
   getMonthlyTrendForYear,
 } from '../utils/calculations';
 import {
+  formatDayHeader,
   formatIDR,
   formatMonthLabel,
   formatPercent,
@@ -41,11 +47,22 @@ import {
 import { CategoryIcon } from '../components/common/CategoryIcon';
 
 export const AnalyticsView: React.FC = () => {
-  const { state, activeMonthKey, setActiveMonthKey, theme } = useFinance();
+  const { state, activeMonthKey, setActiveMonthKey, theme, openQuickAdd, deleteExpense } = useFinance();
 
   const [scope, setScope] = useState<'month' | 'year'>('month');
   const [dailyChartType, setDailyChartType] = useState<'bar' | 'area'>('bar');
   const [catChartType, setCatChartType] = useState<'donut' | 'bar'>('donut');
+  const [inspectedDay, setInspectedDay] = useState<number | null>(null);
+  const dayPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setInspectedDay(null);
+  }, [activeMonthKey, scope]);
+
+  const catMap = useMemo(
+    () => new Map(state.categories.map((c) => [c.id, c])),
+    [state.categories]
+  );
 
   const selectedYear = Number(activeMonthKey.slice(0, 4));
   const availableYears = useMemo(
@@ -86,12 +103,55 @@ export const AnalyticsView: React.FC = () => {
 
   const axisColor = theme === 'dark' ? '#9d8e87' : '#766862';
   const gridColor = theme === 'dark' ? '#3d3430' : '#ece0da';
+  const highlightColor = theme === 'dark' ? '#34d399' : '#166534';
+  const defaultBarColor = theme === 'dark' ? '#ffb68e' : '#9b4500';
   const tooltipStyle = {
     backgroundColor: theme === 'dark' ? '#1f1b19' : '#ffffff',
     borderColor: theme === 'dark' ? '#564943' : '#e2d5cf',
     borderRadius: '12px',
     fontSize: '12px',
     fontFamily: 'Space Mono',
+  };
+
+  const highestDay = expenseSummary.highestDay;
+  const highestDayCategoryName = highestDay?.topCategoryId
+    ? catMap.get(highestDay.topCategoryId)?.name ?? 'Others'
+    : undefined;
+  const highestDaySubtitle = highestDay
+    ? [
+        formatShortDate(highestDay.date),
+        highestDayCategoryName ? `${highestDayCategoryName}` : null,
+        highestDay.topNote ?? null,
+      ]
+        .filter(Boolean)
+        .join(' - ')
+    : 'No spending yet';
+
+  const inspectedDateStr =
+    inspectedDay !== null ? `${activeMonthKey}-${String(inspectedDay).padStart(2, '0')}` : '';
+  const inspectedEntries = inspectedDay !== null ? expenseSummary.dailyMap[inspectedDay] ?? [] : [];
+  const inspectedTotal = inspectedEntries.reduce((sum, item) => sum + item.amount, 0);
+  const inspectedPoint =
+    inspectedDay !== null
+      ? expenseSummary.dailyTotals.find((d) => d.day === inspectedDay)
+      : undefined;
+
+  const openDayInspector = (dayNum: number, shouldScroll = false) => {
+    if (!Number.isFinite(dayNum) || dayNum < 1 || dayNum > expenseSummary.daysInMonth) return;
+    setInspectedDay(dayNum);
+    if (shouldScroll) {
+      window.setTimeout(() => {
+        dayPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+  };
+
+  const handleChartClick = (chartState: { activePayload?: Array<{ payload?: { day?: number } }>; activeLabel?: string | number } | null) => {
+    const rawDay = chartState?.activePayload?.[0]?.payload?.day ?? chartState?.activeLabel;
+    const dayNum = Number(rawDay);
+    if (Number.isFinite(dayNum) && dayNum >= 1) {
+      openDayInspector(dayNum, false);
+    }
   };
 
   return (
@@ -208,22 +268,45 @@ export const AnalyticsView: React.FC = () => {
               </span>
             </article>
 
-            <article className="rounded-2xl border border-line bg-card p-4 sm:p-5 flex items-center justify-between gap-3">
+            <article
+              role={highestDay ? 'button' : undefined}
+              tabIndex={highestDay ? 0 : undefined}
+              onClick={() => {
+                if (highestDay) openDayInspector(highestDay.day, true);
+              }}
+              onKeyDown={(e) => {
+                if (highestDay && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  openDayInspector(highestDay.day, true);
+                }
+              }}
+              title={highestDay ? 'Click to view transactions on this day' : undefined}
+              className={`rounded-2xl border bg-card p-4 sm:p-5 flex items-center justify-between gap-3 transition-colors ${
+                highestDay
+                  ? 'cursor-pointer hover:border-expense/60 hover:bg-subtle/50'
+                  : 'border-line'
+              } ${
+                highestDay && inspectedDay === highestDay.day
+                  ? 'border-expense ring-1 ring-expense/30'
+                  : 'border-line'
+              }`}
+            >
               <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                  Highest Spend Day
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                    Highest Spend Day
+                  </span>
+                  {highestDay && (
+                    <span className="rounded-full bg-expense-soft px-1.5 py-0.5 text-[9px] font-bold text-expense">
+                      View
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 font-mono text-xl font-bold text-expense tabular-nums truncate">
-                  {expenseSummary.highestDay ? formatIDR(expenseSummary.highestDay.total) : 'Rp 0'}
+                  {highestDay ? formatIDR(highestDay.total) : 'Rp 0'}
                 </p>
-                <p className="text-[11px] text-ink-muted truncate">
-                  {expenseSummary.highestDay
-                    ? `${formatShortDate(expenseSummary.highestDay.date)}${
-                        expenseSummary.highestDay.topNote
-                          ? ` · ${expenseSummary.highestDay.topNote}`
-                          : ''
-                      }`
-                    : 'No spending yet'}
+                <p className="mt-0.5 text-[11px] text-ink-secondary line-clamp-2 leading-snug">
+                  {highestDaySubtitle}
                 </p>
               </div>
               <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-expense-soft text-expense">
@@ -254,15 +337,17 @@ export const AnalyticsView: React.FC = () => {
             </article>
           </div>
 
-          <div className="rounded-2xl border border-line bg-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="rounded-2xl border border-line bg-card p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="font-headline text-base font-bold text-ink">
                   Daily Spending (Days 1–{expenseSummary.daysInMonth})
                 </h3>
-                <p className="text-xs text-ink-muted">Hover or tap bars to inspect exact Rupiah amounts</p>
+                <p className="text-xs text-ink-muted">
+                  Hover for exact amounts · Click any bar or point to inspect that day&apos;s transactions
+                </p>
               </div>
-              <div className="inline-flex rounded-lg bg-muted p-0.5">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setDailyChartType('bar')}
@@ -290,6 +375,7 @@ export const AnalyticsView: React.FC = () => {
                   <BarChart
                     data={expenseSummary.dailyTotals}
                     margin={{ top: 8, right: 8, left: -8, bottom: 0 }}
+                    onClick={handleChartClick}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                     <XAxis
@@ -306,25 +392,37 @@ export const AnalyticsView: React.FC = () => {
                       tickLine={false}
                     />
                     <Tooltip
+                      cursor={{
+                        fill:
+                          theme === 'dark'
+                            ? 'rgba(255,255,255,0.06)'
+                            : 'rgba(67,39,26,0.05)',
+                      }}
                       contentStyle={tooltipStyle}
                       formatter={(val: number) => [formatIDR(val), 'Spent']}
-                      labelFormatter={(d) => `Day ${String(d).padStart(2, '0')}`}
+                      labelFormatter={(d) => `Day ${String(d).padStart(2, '0')} (click to inspect)`}
                     />
-                    <Bar
-                      dataKey="total"
-                      fill={theme === 'dark' ? '#ffb68e' : '#9b4500'}
-                      radius={[5, 5, 0, 0]}
-                    />
+                    <Bar dataKey="total" radius={[5, 5, 0, 0]} cursor="pointer">
+                      {expenseSummary.dailyTotals.map((entry) => (
+                        <Cell
+                          key={`ana-cell-${entry.day}`}
+                          fill={entry.day === inspectedDay ? highlightColor : defaultBarColor}
+                          fillOpacity={inspectedDay === null || entry.day === inspectedDay ? 1 : 0.65}
+                        />
+                      ))}
+                    </Bar>
                   </BarChart>
                 ) : (
                   <AreaChart
                     data={expenseSummary.dailyTotals}
                     margin={{ top: 8, right: 8, left: -8, bottom: 0 }}
+                    onClick={handleChartClick}
+                    style={{ cursor: 'pointer' }}
                   >
                     <defs>
                       <linearGradient id="dailyArea" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={theme === 'dark' ? '#ffb68e' : '#9b4500'} stopOpacity={0.35} />
-                        <stop offset="95%" stopColor={theme === 'dark' ? '#ffb68e' : '#9b4500'} stopOpacity={0.02} />
+                        <stop offset="5%" stopColor={defaultBarColor} stopOpacity={0.35} />
+                        <stop offset="95%" stopColor={defaultBarColor} stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
@@ -344,19 +442,152 @@ export const AnalyticsView: React.FC = () => {
                     <Tooltip
                       contentStyle={tooltipStyle}
                       formatter={(val: number) => [formatIDR(val), 'Spent']}
-                      labelFormatter={(d) => `Day ${String(d).padStart(2, '0')}`}
+                      labelFormatter={(d) => `Day ${String(d).padStart(2, '0')} (click to inspect)`}
                     />
                     <Area
                       type="monotone"
                       dataKey="total"
-                      stroke={theme === 'dark' ? '#ffb68e' : '#9b4500'}
+                      stroke={defaultBarColor}
                       strokeWidth={2.5}
                       fill="url(#dailyArea)"
+                      activeDot={{
+                        r: 6,
+                        fill: highlightColor,
+                        stroke: theme === 'dark' ? '#1f1b19' : '#ffffff',
+                        strokeWidth: 2,
+                        cursor: 'pointer',
+                        onClick: (_e: unknown, payload: unknown) => {
+                          const dayVal = Number(
+                            (payload as { payload?: { day?: number } })?.payload?.day
+                          );
+                          if (Number.isFinite(dayVal) && dayVal >= 1) {
+                            openDayInspector(dayVal, false);
+                          }
+                        },
+                      }}
                     />
+                    {inspectedPoint && (
+                      <ReferenceDot
+                        x={inspectedPoint.day}
+                        y={inspectedPoint.total}
+                        r={6}
+                        fill={highlightColor}
+                        stroke={theme === 'dark' ? '#1f1b19' : '#ffffff'}
+                        strokeWidth={2}
+                      />
+                    )}
                   </AreaChart>
                 )}
               </ResponsiveContainer>
             </div>
+
+            {/* Inline Selected Day Transactions Panel */}
+            {inspectedDay !== null && (
+              <div
+                ref={dayPanelRef}
+                className="rounded-xl border border-line-strong bg-subtle/80 p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line">
+                  <div className="min-w-0">
+                    <h4 className="font-headline text-sm sm:text-base font-bold text-ink">
+                      {formatDayHeader(inspectedDateStr)}
+                    </h4>
+                    <p className="text-xs text-ink-secondary tabular-nums">
+                      Total:{' '}
+                      <strong className="font-mono text-expense">{formatIDR(inspectedTotal)}</strong>{' '}
+                      · {inspectedEntries.length}{' '}
+                      {inspectedEntries.length === 1 ? 'transaction' : 'transactions'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openQuickAdd({ mode: 'expense', date: inspectedDateStr })}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-espresso px-2.5 py-1 text-xs font-semibold text-on-espresso hover:opacity-90"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectedDay(null)}
+                      aria-label="Close day breakdown"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-card text-ink-secondary hover:bg-hover hover:text-ink"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {inspectedEntries.length === 0 ? (
+                  <p className="py-3 text-center text-xs font-semibold text-income">
+                    No-Spend Day (Rp 0) — nothing spent on this date.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-line max-h-[260px] overflow-y-auto pr-0.5">
+                    {inspectedEntries.map((tx, idx) => {
+                      const cat = catMap.get(tx.categoryId);
+                      return (
+                        <li
+                          key={tx.id}
+                          className="flex items-center justify-between gap-3 py-2.5"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                              style={{ backgroundColor: `${cat?.color ?? '#64748B'}20` }}
+                            >
+                              <CategoryIcon
+                                name={cat?.icon ?? 'Package'}
+                                className="h-4 w-4"
+                                color={cat?.color}
+                              />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="rounded bg-ochre-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-ochre tabular-nums">
+                                  [{idx + 1}]
+                                </span>
+                                <span className="text-xs sm:text-sm font-semibold text-ink truncate">
+                                  {tx.note || cat?.name || 'Expense'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-ink-muted truncate">
+                                {cat?.name ?? 'Others'}
+                                {tx.time ? ` · ${tx.time}` : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="font-mono text-xs sm:text-sm font-bold text-ink tabular-nums mr-1">
+                              {formatIDR(tx.amount)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openQuickAdd({ mode: 'expense', editingExpense: tx })}
+                              aria-label="Edit transaction"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-hover hover:text-ink"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteExpense(tx.id)}
+                              aria-label="Delete transaction"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-expense-soft hover:text-expense"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         </section>
       )}

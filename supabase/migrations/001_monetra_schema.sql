@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS public.monetra_settings (
   additional_income_target text NOT NULL DEFAULT 'invest'
     CHECK (additional_income_target IN ('invest', 'savings', 'split')),
   monthly_budget_cap bigint,
+  monthly_budget_caps jsonb NOT NULL DEFAULT '{}'::jsonb,
   auto_carry_fixed_income boolean NOT NULL DEFAULT false,
   auto_carried_months text[] NOT NULL DEFAULT '{}',
   updated_at timestamptz NOT NULL DEFAULT now()

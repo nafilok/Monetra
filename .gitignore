@@ -5,5 +5,7 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+monetra-historical-import.json
+*-import.json
 .DS_Store
 *.tsbuildinfo

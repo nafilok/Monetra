@@ -32,6 +32,7 @@ export interface SettingsRow {
   savings_percent_from_fixed_savings: NumericLike;
   additional_income_target: AdditionalIncomeTarget;
   monthly_budget_cap: NumericLike;
+  monthly_budget_caps?: Record<string, NumericLike> | null;
   auto_carry_fixed_income: boolean;
   auto_carried_months: string[] | null;
   updated_at?: string;
@@ -117,6 +118,18 @@ export interface RealizedMonthRow {
   realized_at: string;
 }
 
+function sanitizeBudgetCaps(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, number> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, NumericLike>)) {
+    const num = toOptInt(val);
+    if (num && num > 0 && /^\d{4}-\d{2}$/.test(key)) {
+      result[key] = num;
+    }
+  }
+  return result;
+}
+
 // --- Settings ---
 export function toSettingsRow(
   userId: string,
@@ -132,6 +145,7 @@ export function toSettingsRow(
       rule.monthlyBudgetCap && rule.monthlyBudgetCap > 0
         ? Math.round(rule.monthlyBudgetCap)
         : null,
+    monthly_budget_caps: sanitizeBudgetCaps(rule.monthlyBudgetCaps),
     auto_carry_fixed_income: Boolean(rule.autoCarryFixedIncome),
     auto_carried_months: autoCarriedMonths,
     updated_at: new Date().toISOString(),
@@ -142,12 +156,14 @@ export function fromSettingsRow(row: SettingsRow): {
   allocationRule: AllocationRule;
   autoCarriedMonths: string[];
 } {
+  const caps = sanitizeBudgetCaps(row.monthly_budget_caps);
   return {
     allocationRule: {
       investPercentFromFixedSavings: toInt(row.invest_percent_from_fixed_savings, 75),
       savingsPercentFromFixedSavings: toInt(row.savings_percent_from_fixed_savings, 25),
       additionalIncomeTarget: row.additional_income_target ?? 'invest',
       monthlyBudgetCap: toOptInt(row.monthly_budget_cap),
+      ...(Object.keys(caps).length > 0 ? { monthlyBudgetCaps: caps } : {}),
       autoCarryFixedIncome: Boolean(row.auto_carry_fixed_income),
     },
     autoCarriedMonths: Array.isArray(row.auto_carried_months) ? row.auto_carried_months : [],

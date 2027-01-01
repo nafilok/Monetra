@@ -35,7 +35,13 @@ export interface MonthlyExpenseSummary {
   dailyMean: number;
   activeDaysCount: number;
   noSpendDaysCount: number;
-  highestDay: { day: number; date: string; total: number; topNote?: string } | null;
+  highestDay: {
+    day: number;
+    date: string;
+    total: number;
+    topCategoryId?: string;
+    topNote?: string;
+  } | null;
   entries: Expense[];
 }
 
@@ -75,6 +81,8 @@ export interface CategoryBudgetRow {
 
 export interface BudgetSummary {
   monthlyCap: number;
+  defaultCap: number;
+  isCustomMonthCap: boolean;
   totalSpent: number;
   remainingBudget: number;
   percentUsed: number;
@@ -203,12 +211,27 @@ export function getMonthlyExpenseSummary(expenses: Expense[], monthKey: string):
     if (dayTotal > 0) {
       positiveTotals.push(dayTotal);
       if (!highestDay || dayTotal > highestDay.total) {
-        const largestTx = [...list].sort((a, b) => b.amount - a.amount)[0];
+        const catSums = new Map<string, number>();
+        for (const item of list) {
+          catSums.set(item.categoryId, (catSums.get(item.categoryId) ?? 0) + item.amount);
+        }
+        let topCategoryId: string | undefined;
+        let maxCatSum = -1;
+        for (const [cid, sum] of catSums.entries()) {
+          if (sum > maxCatSum) {
+            maxCatSum = sum;
+            topCategoryId = cid;
+          }
+        }
+        const sortedList = [...list].sort((a, b) => b.amount - a.amount);
+        const largestInTopCat = sortedList.find((tx) => tx.categoryId === topCategoryId && tx.note);
+        const largestAnnotated = sortedList.find((tx) => tx.note);
         highestDay = {
           day,
           date,
           total: dayTotal,
-          topNote: largestTx?.note || undefined,
+          topCategoryId,
+          topNote: (largestInTopCat ?? largestAnnotated)?.note || undefined,
         };
       }
     }
@@ -363,12 +386,16 @@ export function getBudgetSummary(
   const activeCategories = categories.filter((c) => !c.isArchived);
   const sumCategoryBudgets = activeCategories.reduce((sum, c) => sum + (c.monthlyBudget ?? 0), 0);
 
-  const monthlyCap =
+  const defaultCap =
     rule.monthlyBudgetCap && rule.monthlyBudgetCap > 0
       ? rule.monthlyBudgetCap
       : sumCategoryBudgets > 0
       ? sumCategoryBudgets
       : incomeSummary.fixed;
+
+  const monthOverride = rule.monthlyBudgetCaps?.[monthKey];
+  const isCustomMonthCap = Boolean(monthOverride && monthOverride > 0);
+  const monthlyCap = isCustomMonthCap ? (monthOverride as number) : defaultCap;
 
   const daysInMonth = getDaysInMonth(monthKey);
   const refMonthKey = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
@@ -418,6 +445,8 @@ export function getBudgetSummary(
 
   return {
     monthlyCap,
+    defaultCap,
+    isCustomMonthCap,
     totalSpent,
     remainingBudget,
     percentUsed,

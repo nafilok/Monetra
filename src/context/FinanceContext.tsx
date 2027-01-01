@@ -35,7 +35,7 @@ import type {
   WealthBalanceLog,
   WealthSnapshot,
 } from '../types/finance';
-import { generateId, getMonthKeyFromDate, shiftMonth } from '../utils/format';
+import { generateId, formatIDR, formatMonthLabel, formatShortDate, getMonthKeyFromDate, shiftMonth } from '../utils/format';
 import { useAuth } from './AuthContext';
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
@@ -104,6 +104,7 @@ interface FinanceContextValue {
 
   // Allocation / budget rules
   updateAllocationRule: (patch: Partial<AllocationRule>) => void;
+  setMonthlyBudgetForMonth: (monthKey: string, amount?: number) => void;
 
   // Wealth actions
   addWealthAccount: (data: Omit<WealthAccount, 'id' | 'updatedAt'>) => void;
@@ -526,7 +527,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSelectedDay(dayNum);
       }
       runCloudTask((uid) => upsertExpense(uid, item));
-      showToast(`Expense logged${item.note ? `: ${item.note}` : ''}.`, 'success');
+      const suffix = item.note ? `: ${item.note}` : '';
+      showToast(
+        item.monthKey !== activeMonthKey
+          ? `Expense logged for ${formatShortDate(item.date)}${suffix}.`
+          : `Expense logged${suffix}.`,
+        'success'
+      );
     },
     [activeMonthKey, showToast, runCloudTask]
   );
@@ -638,6 +645,25 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       runCloudTask((uid) => upsertSettings(uid, nextRule, carried));
     },
     [runCloudTask]
+  );
+
+  const setMonthlyBudgetForMonth = useCallback(
+    (monthKey: string, amount?: number) => {
+      const nextCaps = { ...(stateRef.current.allocationRule.monthlyBudgetCaps ?? {}) };
+      if (amount && amount > 0) {
+        nextCaps[monthKey] = Math.round(amount);
+        updateAllocationRule({ monthlyBudgetCaps: nextCaps });
+        showToast(
+          `Budget for ${formatMonthLabel(monthKey)} set to ${formatIDR(amount)}.`,
+          'success'
+        );
+      } else {
+        delete nextCaps[monthKey];
+        updateAllocationRule({ monthlyBudgetCaps: nextCaps });
+        showToast(`Reset ${formatMonthLabel(monthKey)} budget to default.`, 'info');
+      }
+    },
+    [updateAllocationRule, showToast]
   );
 
   // --- Wealth Actions ---
@@ -865,9 +891,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setState(nextState);
       setActiveMonthKey(pickInitialMonthKey(nextState));
       runCloudTask((uid) => replaceCloudState(uid, nextState));
-      showToast('Backup JSON imported successfully.', 'success');
+      showToast(
+        `Imported ${nextState.incomes.length} incomes & ${nextState.expenses.length} expenses${
+          userId ? ' — syncing to cloud...' : '.'
+        }`,
+        'success'
+      );
     },
-    [showToast, runCloudTask]
+    [showToast, runCloudTask, userId]
   );
 
   const importCSVEntries = useCallback(
@@ -952,6 +983,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updateCategory,
     toggleArchiveCategory,
     updateAllocationRule,
+    setMonthlyBudgetForMonth,
     addWealthAccount,
     updateWealthAccount,
     deleteWealthAccount,

@@ -23,11 +23,10 @@ export const BudgetView: React.FC = () => {
   const {
     state,
     activeMonthKey,
-    updateAllocationRule,
+    setMonthlyBudgetForMonth,
     updateCategory,
     setCategoryManagerOpen,
     setActiveTab,
-    showToast,
   } = useFinance();
 
   const [editingCap, setEditingCap] = useState(false);
@@ -61,9 +60,13 @@ export const BudgetView: React.FC = () => {
 
   const saveCap = () => {
     const val = parseRupiahInput(capRaw);
-    updateAllocationRule({ monthlyBudgetCap: val > 0 ? val : undefined });
+    setMonthlyBudgetForMonth(activeMonthKey, val > 0 ? val : undefined);
     setEditingCap(false);
-    showToast('Monthly budget cap updated.', 'success');
+  };
+
+  const resetCapToDefault = () => {
+    setMonthlyBudgetForMonth(activeMonthKey, undefined);
+    setEditingCap(false);
   };
 
   const saveCatBudget = (catId: string) => {
@@ -87,39 +90,61 @@ export const BudgetView: React.FC = () => {
         <article className="rounded-2xl border border-line bg-card p-5 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                Overall Monthly Budget
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                  Overall Budget · {formatMonthLabel(activeMonthKey, true)}
+                </span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    budgetSummary.isCustomMonthCap
+                      ? 'bg-ochre-soft text-ochre'
+                      : 'bg-muted text-ink-muted'
+                  }`}
+                >
+                  {budgetSummary.isCustomMonthCap ? 'Custom' : 'Default'}
+                </span>
+              </div>
               {!editingCap ? (
                 <p className="mt-1 font-mono text-2xl font-bold text-ink tabular-nums">
                   {formatIDR(budgetSummary.monthlyCap)}
                 </p>
               ) : (
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoFocus
-                    value={capRaw}
-                    onChange={(e) => setCapRaw(formatRupiahInput(e.target.value))}
-                    className="w-36 rounded-lg border border-espresso bg-subtle px-2.5 py-1 font-mono text-sm font-bold text-ink focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={saveCap}
-                    aria-label="Save cap"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-income text-white"
-                  >
-                    <Check className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingCap(false)}
-                    aria-label="Cancel"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-ink-secondary"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                <div className="mt-1.5 space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoFocus
+                      value={capRaw}
+                      onChange={(e) => setCapRaw(formatRupiahInput(e.target.value))}
+                      className="w-36 rounded-lg border border-espresso bg-subtle px-2.5 py-1 font-mono text-sm font-bold text-ink focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={saveCap}
+                      aria-label="Save cap"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-income text-white"
+                    >
+                      <Check className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCap(false)}
+                      aria-label="Cancel"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-ink-secondary"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {budgetSummary.isCustomMonthCap && (
+                    <button
+                      type="button"
+                      onClick={resetCapToDefault}
+                      className="text-[11px] font-semibold text-ochre hover:underline"
+                    >
+                      Reset to default ({formatIDR(budgetSummary.defaultCap)})
+                    </button>
+                  )}
                 </div>
               )}
             </div>

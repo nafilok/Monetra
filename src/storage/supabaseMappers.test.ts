@@ -29,6 +29,7 @@ describe('Supabase row mappers', () => {
         savingsPercentFromFixedSavings: 30,
         additionalIncomeTarget: 'savings',
         monthlyBudgetCap: 4500000,
+        monthlyBudgetCaps: { '2026-12': 3500000, '2027-01': 2800000 },
         autoCarryFixedIncome: true,
       },
       ['2026-12']
@@ -36,11 +37,16 @@ describe('Supabase row mappers', () => {
     const hydrated = fromSettingsRow({
       ...row,
       monthly_budget_cap: '4500000',
+      monthly_budget_caps: { '2026-12': '3500000', '2027-01': 2800000 },
     });
     expect(hydrated.allocationRule.investPercentFromFixedSavings).toBe(70);
     expect(hydrated.allocationRule.savingsPercentFromFixedSavings).toBe(30);
     expect(hydrated.allocationRule.additionalIncomeTarget).toBe('savings');
     expect(hydrated.allocationRule.monthlyBudgetCap).toBe(4500000);
+    expect(hydrated.allocationRule.monthlyBudgetCaps).toEqual({
+      '2026-12': 3500000,
+      '2027-01': 2800000,
+    });
     expect(hydrated.allocationRule.autoCarryFixedIncome).toBe(true);
     expect(hydrated.autoCarriedMonths).toEqual(['2026-12']);
   });

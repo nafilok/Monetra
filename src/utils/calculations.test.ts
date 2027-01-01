@@ -88,13 +88,36 @@ describe('financial calculations', () => {
     expect(cf.savingsRate).toBeCloseTo((5500000 / 7000000) * 100, 2);
   });
 
-  it('computes no-spend days and highest spend day', () => {
-    const summary = getMonthlyExpenseSummary(expenses, '2026-12');
+  it('computes no-spend days and highest spend day with top category & note', () => {
+    const richExpenses: Expense[] = [
+      ...expenses,
+      {
+        id: 'e3',
+        date: '2026-12-05',
+        monthKey: '2026-12',
+        amount: 600000,
+        categoryId: 'cat-entertainment',
+        note: 'Funworld',
+        createdAt: '2026-12-05T18:00:00Z',
+      },
+      {
+        id: 'e4',
+        date: '2026-12-05',
+        monthKey: '2026-12',
+        amount: 150000,
+        categoryId: 'cat-daily-meal',
+        note: 'Dinner',
+        createdAt: '2026-12-05T19:00:00Z',
+      },
+    ];
+    const summary = getMonthlyExpenseSummary(richExpenses, '2026-12');
     expect(summary.daysInMonth).toBe(31);
     expect(summary.activeDaysCount).toBe(2);
     expect(summary.noSpendDaysCount).toBe(29);
-    expect(summary.highestDay?.day).toBe(1);
-    expect(summary.highestDay?.total).toBe(1000000);
+    expect(summary.highestDay?.day).toBe(5);
+    expect(summary.highestDay?.total).toBe(1250000);
+    expect(summary.highestDay?.topCategoryId).toBe('cat-entertainment');
+    expect(summary.highestDay?.topNote).toBe('Funworld');
   });
 
   it('allocates surplus using 75/25 split and 100% additional routing', () => {
@@ -169,6 +192,36 @@ describe('financial calculations', () => {
     expect(summary.remainingDays).toBe(10);
     expect(summary.remainingBudget).toBe(3100000);
     expect(summary.dailySafeToSpend).toBe(310000);
+    expect(summary.isCustomMonthCap).toBe(false);
+  });
+
+  it('supports per-month dynamic budget cap overrides with default fallback', () => {
+    const rule: AllocationRule = {
+      investPercentFromFixedSavings: 75,
+      savingsPercentFromFixedSavings: 25,
+      additionalIncomeTarget: 'invest',
+      monthlyBudgetCap: 3000000,
+      monthlyBudgetCaps: {
+        '2026-12': 4200000,
+      },
+    };
+    const incSummary = {
+      total: 3000000,
+      fixed: 3000000,
+      additional: 0,
+      fixedPct: 100,
+      additionalPct: 0,
+      count: 1,
+      entries: [],
+    };
+    const decBudget = getBudgetSummary(expenses, DEFAULT_CATEGORIES, rule, incSummary, '2026-12');
+    expect(decBudget.monthlyCap).toBe(4200000);
+    expect(decBudget.isCustomMonthCap).toBe(true);
+    expect(decBudget.defaultCap).toBe(3000000);
+
+    const novBudget = getBudgetSummary(expenses, DEFAULT_CATEGORIES, rule, incSummary, '2026-11');
+    expect(novBudget.monthlyCap).toBe(3000000);
+    expect(novBudget.isCustomMonthCap).toBe(false);
   });
 
   it('calculates annual summary across active months', () => {

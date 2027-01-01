@@ -133,10 +133,17 @@ export function formatShortDate(dateStr: string): string {
   return `${String(d).padStart(2, '0')} ${SHORT_MONTH_NAMES[m - 1]}`;
 }
 
+export function getLocalTodayDateString(referenceDate = new Date()): string {
+  const y = referenceDate.getFullYear();
+  const m = String(referenceDate.getMonth() + 1).padStart(2, '0');
+  const d = String(referenceDate.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function getDefaultDateForMonth(monthKey: string, referenceDate = new Date()): string {
   const refMonth = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
   if (monthKey === refMonth) {
-    return `${refMonth}-${String(referenceDate.getDate()).padStart(2, '0')}`;
+    return getLocalTodayDateString(referenceDate);
   }
   const days = getDaysInMonth(monthKey);
   return `${monthKey}-${String(days).padStart(2, '0')}`;

@@ -2,7 +2,14 @@ import React, { useState } from 'react';
 import { Pencil, Plus, StickyNote, Trash2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import type { Expense } from '../../types/finance';
-import { formatIDR, formatMonthLabel, parseRupiahInput, formatRupiahInput } from '../../utils/format';
+import {
+  formatIDR,
+  formatMonthLabel,
+  formatRupiahInput,
+  formatShortDate,
+  getLocalTodayDateString,
+  parseRupiahInput,
+} from '../../utils/format';
 import { CategoryIcon } from '../common/CategoryIcon';
 
 interface DayJournalInspectorProps {
@@ -20,12 +27,14 @@ export const DayJournalInspector: React.FC<DayJournalInspectorProps> = ({
   const activeCategories = state.categories.filter((c) => !c.isArchived);
   const catMap = new Map(state.categories.map((c) => [c.id, c]));
 
+  const todayStr = getLocalTodayDateString();
+  const [entryDate, setEntryDate] = useState<string>(todayStr);
   const [quickCat, setQuickCat] = useState<string>(activeCategories[0]?.id ?? 'cat-daily-meal');
   const [quickAmountRaw, setQuickAmountRaw] = useState<string>('');
   const [quickNote, setQuickNote] = useState<string>('');
   const [quickError, setQuickError] = useState<string>('');
 
-  const dateStr = `${activeMonthKey}-${String(day).padStart(2, '0')}`;
+  const isTodaySelected = entryDate === todayStr;
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,9 +44,10 @@ export const DayJournalInspector: React.FC<DayJournalInspectorProps> = ({
       return;
     }
     setQuickError('');
+    const now = new Date();
     addExpense({
-      date: dateStr,
-      time: new Date().toTimeString().slice(0, 5),
+      date: entryDate || todayStr,
+      time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
       categoryId: quickCat || activeCategories[0]?.id || 'cat-others',
       amount,
       note: quickNote.trim() || undefined,
@@ -133,12 +143,42 @@ export const DayJournalInspector: React.FC<DayJournalInspectorProps> = ({
 
       {/* Inline Quick Journal Entry */}
       <article className="rounded-2xl border border-line bg-card p-5">
-        <header className="flex items-center justify-between mb-3">
-          <h3 className="font-headline text-base font-bold text-ink">Quick Journal Entry</h3>
-          <span className="font-mono text-[11px] font-semibold text-ink-muted">IDR (Rp)</span>
+        <header className="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="font-headline text-base font-bold text-ink">Quick Journal Entry</h3>
+            <p className="text-[11px] text-ink-muted">
+              Defaults to today even while browsing other months
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-income-soft px-2 py-0.5 font-mono text-[10px] font-bold text-income">
+            {isTodaySelected ? `Today · ${formatShortDate(todayStr)}` : formatShortDate(entryDate)}
+          </span>
         </header>
 
         <form onSubmit={handleQuickAdd} className="space-y-3">
+          <div className="flex items-end gap-2">
+            <label className="block flex-1">
+              <span className="mb-1 block text-[11px] font-semibold text-ink-secondary">
+                Entry Date
+              </span>
+              <input
+                type="date"
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value || todayStr)}
+                className="w-full rounded-lg border border-line bg-subtle px-2.5 py-2 font-mono text-xs font-medium text-ink focus:border-espresso focus:outline-none"
+              />
+            </label>
+            {!isTodaySelected && (
+              <button
+                type="button"
+                onClick={() => setEntryDate(todayStr)}
+                className="min-h-[34px] shrink-0 rounded-lg border border-line bg-card px-2.5 text-[11px] font-semibold text-income hover:bg-income-soft transition-colors"
+              >
+                Today
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold text-ink-secondary">
@@ -196,7 +236,9 @@ export const DayJournalInspector: React.FC<DayJournalInspectorProps> = ({
             className="w-full inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-espresso text-on-espresso text-xs font-bold hover:opacity-90 transition-opacity"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add to Day {String(day).padStart(2, '0')}
+            {isTodaySelected
+              ? `Add Expense · Today (${formatShortDate(todayStr)})`
+              : `Add Expense · ${formatShortDate(entryDate)}`}
           </button>
         </form>
       </article>
